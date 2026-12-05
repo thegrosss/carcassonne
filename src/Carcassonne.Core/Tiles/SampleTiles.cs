@@ -32,6 +32,45 @@ public static class SampleTiles
             new FeatureExit(TileSide.West, EdgeSlot.BeforeCenter),
             new FeatureExit(TileSide.West, EdgeSlot.AfterCenter)));
 
+    // Дорога поворачивает: входит с севера, выходит на запад.
+    public static TileDefinition CurvedRoad { get; } = new(
+        "sample-curved-road",
+        TileTerrain.Road, TileTerrain.Field, TileTerrain.Field, TileTerrain.Road,
+        new TileFeature("road", TileFeatureType.Road,
+            new FeatureExit(TileSide.North), new FeatureExit(TileSide.West)),
+        new TileFeature("north-west-field", TileFeatureType.Field,
+            new FeatureExit(TileSide.North, EdgeSlot.BeforeCenter),
+            new FeatureExit(TileSide.West, EdgeSlot.AfterCenter)),
+        new TileFeature("outer-field", TileFeatureType.Field,
+            new FeatureExit(TileSide.North, EdgeSlot.AfterCenter),
+            new FeatureExit(TileSide.East, EdgeSlot.BeforeCenter),
+            new FeatureExit(TileSide.East, EdgeSlot.AfterCenter),
+            new FeatureExit(TileSide.South, EdgeSlot.BeforeCenter),
+            new FeatureExit(TileSide.South, EdgeSlot.AfterCenter),
+            new FeatureExit(TileSide.West, EdgeSlot.BeforeCenter)));
+
+    // Перекрёсток: четыре дороги сходятся в центре и считаются четырьмя разными дорогами,
+    // поле разделено на четыре независимых участка.
+    public static TileDefinition Crossroads { get; } = new(
+        "sample-crossroads",
+        TileTerrain.Road, TileTerrain.Road, TileTerrain.Road, TileTerrain.Road,
+        new TileFeature("road-north", TileFeatureType.Road, new FeatureExit(TileSide.North)),
+        new TileFeature("road-east", TileFeatureType.Road, new FeatureExit(TileSide.East)),
+        new TileFeature("road-south", TileFeatureType.Road, new FeatureExit(TileSide.South)),
+        new TileFeature("road-west", TileFeatureType.Road, new FeatureExit(TileSide.West)),
+        new TileFeature("north-east-field", TileFeatureType.Field,
+            new FeatureExit(TileSide.North, EdgeSlot.AfterCenter),
+            new FeatureExit(TileSide.East, EdgeSlot.BeforeCenter)),
+        new TileFeature("north-west-field", TileFeatureType.Field,
+            new FeatureExit(TileSide.North, EdgeSlot.BeforeCenter),
+            new FeatureExit(TileSide.West, EdgeSlot.AfterCenter)),
+        new TileFeature("south-west-field", TileFeatureType.Field,
+            new FeatureExit(TileSide.South, EdgeSlot.AfterCenter),
+            new FeatureExit(TileSide.West, EdgeSlot.BeforeCenter)),
+        new TileFeature("south-east-field", TileFeatureType.Field,
+            new FeatureExit(TileSide.South, EdgeSlot.BeforeCenter),
+            new FeatureExit(TileSide.East, EdgeSlot.AfterCenter)));
+
     public static TileDefinition SplitCities { get; } = new(
         "sample-split-cities",
         TileTerrain.City, TileTerrain.Field, TileTerrain.City, TileTerrain.Field,
