@@ -4,14 +4,6 @@ namespace Carcassonne.Core.Board;
 
 public static class TilePlacementValidator
 {
-    private static readonly (TileSide Side, TileSide TouchingSide, int Dx, int Dy)[] NeighborOffsets =
-    [
-        (TileSide.North, TileSide.South, 0, -1),
-        (TileSide.East, TileSide.West, 1, 0),
-        (TileSide.South, TileSide.North, 0, 1),
-        (TileSide.West, TileSide.East, -1, 0)
-    ];
-
     // Плитка передаётся в той ориентации, в которой игрок хочет её поставить.
     public static TilePlacementResult Validate(
         IReadOnlyDictionary<BoardPosition, TileDefinition> board,
@@ -26,14 +18,14 @@ public static class TilePlacementValidator
 
         bool hasNeighbor = false;
 
-        foreach (var (side, touchingSide, dx, dy) in NeighborOffsets)
+        foreach (TileSide side in BoardGeometry.Sides)
         {
-            if (!TryGetNeighborPosition(position, dx, dy, out BoardPosition neighborPosition) ||
+            if (!BoardGeometry.TryGetNeighbor(position, side, out BoardPosition neighborPosition) ||
                 !board.TryGetValue(neighborPosition, out TileDefinition? neighbor))
                 continue;
 
             hasNeighbor = true;
-            if (tile.GetSide(side) != neighbor.GetSide(touchingSide))
+            if (tile.GetSide(side) != neighbor.GetSide(BoardGeometry.Opposite(side)))
                 return new(TilePlacementError.SideMismatch,
                     $"Сторона не совпадает с плиткой в клетке ({neighborPosition.X}, {neighborPosition.Y}).");
         }
@@ -54,9 +46,9 @@ public static class TilePlacementValidator
         var candidates = new HashSet<BoardPosition>();
         foreach (BoardPosition occupiedPosition in board.Keys)
         {
-            foreach (var (_, _, dx, dy) in NeighborOffsets)
+            foreach (TileSide side in BoardGeometry.Sides)
             {
-                if (TryGetNeighborPosition(occupiedPosition, dx, dy, out BoardPosition candidate) &&
+                if (BoardGeometry.TryGetNeighbor(occupiedPosition, side, out BoardPosition candidate) &&
                     !board.ContainsKey(candidate))
                     candidates.Add(candidate);
             }
@@ -80,19 +72,5 @@ public static class TilePlacementValidator
         }
 
         return placements.AsReadOnly();
-    }
-
-    private static bool TryGetNeighborPosition(BoardPosition position, int dx, int dy, out BoardPosition neighbor)
-    {
-        long x = (long)position.X + dx;
-        long y = (long)position.Y + dy;
-        if (x is < int.MinValue or > int.MaxValue || y is < int.MinValue or > int.MaxValue)
-        {
-            neighbor = default;
-            return false;
-        }
-
-        neighbor = new BoardPosition((int)x, (int)y);
-        return true;
     }
 }
