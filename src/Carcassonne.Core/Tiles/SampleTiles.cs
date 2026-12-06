@@ -2,6 +2,19 @@ namespace Carcassonne.Core.Tiles;
 
 public static class SampleTiles
 {
+    // Стартовая плитка базовой игры (обозначение CRFR): город занимает всю северную сторону,
+    // прямая дорога проходит с запада на восток параллельно городу, поле остаётся на юге.
+    // Она выкладывается в центр поля до начала партии, поэтому в колоду не входит.
+    public static TileDefinition StartingTile { get; } = new(
+        "sample-starting-tile",
+        TileTerrain.City, TileTerrain.Road, TileTerrain.Field, TileTerrain.Road,
+        new TileFeature("city", TileFeatureType.City, new FeatureExit(TileSide.North)),
+        new TileFeature("road", TileFeatureType.Road,
+            new FeatureExit(TileSide.West), new FeatureExit(TileSide.East)),
+        new TileFeature("field", TileFeatureType.Field,
+            new FeatureExit(TileSide.South, EdgeSlot.BeforeCenter),
+            new FeatureExit(TileSide.South, EdgeSlot.AfterCenter)));
+
     public static TileDefinition StraightRoad { get; } = new(
         "sample-straight-road",
         TileTerrain.Road, TileTerrain.Field, TileTerrain.Road, TileTerrain.Field,
