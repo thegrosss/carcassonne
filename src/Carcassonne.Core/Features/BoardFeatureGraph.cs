@@ -79,6 +79,15 @@ public sealed class BoardFeatureGraph
 
     public bool Contains(FeatureSegmentRef segment) => features.ContainsKey(segment);
 
+    // Описание участка плитки: тип, выходы и признаки вроде герба.
+    public bool TryGetFeature(FeatureSegmentRef segment, [NotNullWhen(true)] out TileFeature? feature) =>
+        features.TryGetValue(segment, out feature);
+
+    public TileFeature GetFeature(FeatureSegmentRef segment) =>
+        features.TryGetValue(segment, out TileFeature? feature)
+            ? feature
+            : throw new ArgumentException($"На поле нет участка '{segment}'.", nameof(segment));
+
     public bool TryGetGroup(FeatureSegmentRef segment, [NotNullWhen(true)] out FeatureGroup? group)
     {
         if (groupsBySegment.TryGetValue(segment, out group))

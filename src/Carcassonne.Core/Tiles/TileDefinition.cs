@@ -65,7 +65,7 @@ public sealed class TileDefinition
                 rotatedExits[j] = new FeatureExit(RotateSideClockwise(exit.Side), exit.Slot);
             }
 
-            rotatedFeatures[i] = new TileFeature(feature.Id, feature.Type, rotatedExits);
+            rotatedFeatures[i] = new TileFeature(feature.Id, feature.Type, feature.HasPennant, rotatedExits);
         }
 
         return new TileDefinition(

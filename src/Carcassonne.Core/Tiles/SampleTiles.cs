@@ -71,6 +71,49 @@ public static class SampleTiles
             new FeatureExit(TileSide.South, EdgeSlot.BeforeCenter),
             new FeatureExit(TileSide.East, EdgeSlot.AfterCenter)));
 
+    // Город занимает всю северную сторону, остальное — поле.
+    public static TileDefinition CityEnd { get; } = new(
+        "sample-city-end",
+        TileTerrain.City, TileTerrain.Field, TileTerrain.Field, TileTerrain.Field,
+        new TileFeature("city", TileFeatureType.City, new FeatureExit(TileSide.North)),
+        new TileFeature("field", TileFeatureType.Field,
+            new FeatureExit(TileSide.East, EdgeSlot.BeforeCenter),
+            new FeatureExit(TileSide.East, EdgeSlot.AfterCenter),
+            new FeatureExit(TileSide.South, EdgeSlot.BeforeCenter),
+            new FeatureExit(TileSide.South, EdgeSlot.AfterCenter),
+            new FeatureExit(TileSide.West, EdgeSlot.BeforeCenter),
+            new FeatureExit(TileSide.West, EdgeSlot.AfterCenter)));
+
+    // То же, но город с гербом: при подсчёте города герб приносит дополнительные очки.
+    public static TileDefinition CityEndWithPennant { get; } = new(
+        "sample-city-end-with-pennant",
+        TileTerrain.City, TileTerrain.Field, TileTerrain.Field, TileTerrain.Field,
+        new TileFeature("city", TileFeatureType.City, true, new FeatureExit(TileSide.North)),
+        new TileFeature("field", TileFeatureType.Field,
+            new FeatureExit(TileSide.East, EdgeSlot.BeforeCenter),
+            new FeatureExit(TileSide.East, EdgeSlot.AfterCenter),
+            new FeatureExit(TileSide.South, EdgeSlot.BeforeCenter),
+            new FeatureExit(TileSide.South, EdgeSlot.AfterCenter),
+            new FeatureExit(TileSide.West, EdgeSlot.BeforeCenter),
+            new FeatureExit(TileSide.West, EdgeSlot.AfterCenter)));
+
+    // Город проходит через плитку с севера на юг одним участком; поле разделено на западное и восточное.
+    public static TileDefinition CityAcross { get; } = new(
+        "sample-city-across",
+        TileTerrain.City, TileTerrain.Field, TileTerrain.City, TileTerrain.Field,
+        new TileFeature("city", TileFeatureType.City,
+            new FeatureExit(TileSide.North), new FeatureExit(TileSide.South)),
+        new TileFeature("west-field", TileFeatureType.Field,
+            new FeatureExit(TileSide.North, EdgeSlot.BeforeCenter),
+            new FeatureExit(TileSide.West, EdgeSlot.BeforeCenter),
+            new FeatureExit(TileSide.West, EdgeSlot.AfterCenter),
+            new FeatureExit(TileSide.South, EdgeSlot.AfterCenter)),
+        new TileFeature("east-field", TileFeatureType.Field,
+            new FeatureExit(TileSide.North, EdgeSlot.AfterCenter),
+            new FeatureExit(TileSide.East, EdgeSlot.BeforeCenter),
+            new FeatureExit(TileSide.East, EdgeSlot.AfterCenter),
+            new FeatureExit(TileSide.South, EdgeSlot.BeforeCenter)));
+
     public static TileDefinition SplitCities { get; } = new(
         "sample-split-cities",
         TileTerrain.City, TileTerrain.Field, TileTerrain.City, TileTerrain.Field,

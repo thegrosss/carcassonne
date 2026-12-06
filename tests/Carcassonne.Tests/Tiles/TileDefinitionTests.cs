@@ -92,6 +92,25 @@ public class TileDefinitionTests
     }
 
     [Fact]
+    public void ClockwiseRotationKeepsThePennant()
+    {
+        TileFeature city = Assert.Single(
+            SampleTiles.CityEndWithPennant.RotateClockwise().Features,
+            feature => feature.Type == TileFeatureType.City);
+
+        Assert.True(city.HasPennant);
+    }
+
+    [Fact]
+    public void PennantIsAllowedOnlyForCities()
+    {
+        Assert.True(new TileFeature("city", TileFeatureType.City, true).HasPennant);
+
+        Assert.Throws<ArgumentException>(() => new TileFeature(
+            "road", TileFeatureType.Road, true, new FeatureExit(TileSide.North)));
+    }
+
+    [Fact]
     public void FourClockwiseRotationsRestoreSidesAndFeatures()
     {
         TileDefinition[] tiles = [SampleTiles.RoadEnd, SampleTiles.StraightRoad, SampleTiles.SplitCities, SampleTiles.Monastery];
