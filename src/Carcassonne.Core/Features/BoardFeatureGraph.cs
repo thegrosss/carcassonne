@@ -79,6 +79,9 @@ public sealed class BoardFeatureGraph
 
     public bool Contains(FeatureSegmentRef segment) => features.ContainsKey(segment);
 
+    // Есть ли плитка в указанной клетке.
+    public bool HasTile(BoardPosition position) => segmentsByPosition.ContainsKey(position);
+
     // Описание участка плитки: тип, выходы и признаки вроде герба.
     public bool TryGetFeature(FeatureSegmentRef segment, [NotNullWhen(true)] out TileFeature? feature) =>
         features.TryGetValue(segment, out feature);

@@ -46,6 +46,40 @@ public static class BoardGeometry
         return true;
     }
 
+    // Восемь клеток вокруг позиции: четыре по сторонам и четыре по диагонали.
+    public static IReadOnlyList<BoardPosition> GetSurroundingPositions(BoardPosition position)
+    {
+        var positions = new List<BoardPosition>(SurroundingOffsets.Length);
+
+        foreach (var (dx, dy) in SurroundingOffsets)
+        {
+            if (TryOffset(position, dx, dy, out BoardPosition neighbor))
+                positions.Add(neighbor);
+        }
+
+        return positions;
+    }
+
+    private static readonly (int Dx, int Dy)[] SurroundingOffsets =
+    [
+        (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1)
+    ];
+
+    private static bool TryOffset(BoardPosition position, int dx, int dy, out BoardPosition neighbor)
+    {
+        long x = (long)position.X + dx;
+        long y = (long)position.Y + dy;
+
+        if (x is < int.MinValue or > int.MaxValue || y is < int.MinValue or > int.MaxValue)
+        {
+            neighbor = default;
+            return false;
+        }
+
+        neighbor = new BoardPosition((int)x, (int)y);
+        return true;
+    }
+
     private static int OffsetX(TileSide side) => side switch
     {
         TileSide.North or TileSide.South => 0,
