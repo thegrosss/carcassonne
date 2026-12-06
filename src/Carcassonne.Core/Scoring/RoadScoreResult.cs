@@ -8,35 +8,18 @@ namespace Carcassonne.Core.Scoring;
 /// возвращаются в запасы. Если дорога не завершена, очки не начисляются, а фигурки остаются
 /// на поле.
 /// </summary>
-public sealed class RoadScoreResult
+public sealed class RoadScoreResult : FeatureScoreResult
 {
     internal RoadScoreResult(
         FeatureGroup road,
         bool isCompleted,
         IReadOnlyList<PlayerScore> scorers,
         IReadOnlyList<MeeplePlacement> meeplesToReturn)
+        : base(road, isCompleted, scorers, meeplesToReturn)
     {
-        Road = road;
-        IsCompleted = isCompleted;
-        Scorers = scorers;
-        MeeplesToReturn = meeplesToReturn;
     }
 
-    public FeatureGroup Road { get; }
-
-    public bool IsCompleted { get; }
-
-    // Число плиток в дороге: за завершённую дорогу это 1 очко за плитку.
-    public int TileCount => Road.TileCount;
-
-    // Игроки с наибольшим числом фигурок. Пусто, если дорога не завершена или на ней нет фигурок.
-    public IReadOnlyList<PlayerScore> Scorers { get; }
-
-    // Все фигурки, стоявшие на дороге, включая фигурки игроков без большинства:
-    // после подсчёта они возвращаются владельцам.
-    public IReadOnlyList<MeeplePlacement> MeeplesToReturn { get; }
-
-    public bool HasScorers => Scorers.Count > 0;
+    public FeatureGroup Road => Feature;
 
     public override string ToString() =>
         $"Дорога из {TileCount} плиток: получателей {Scorers.Count}, к возврату {MeeplesToReturn.Count} фигурок";
