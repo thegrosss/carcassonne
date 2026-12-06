@@ -82,6 +82,38 @@ public static class SampleTiles
             new FeatureExit(TileSide.West, EdgeSlot.BeforeCenter),
             new FeatureExit(TileSide.West, EdgeSlot.AfterCenter)));
 
+    // Дорога входит с севера и упирается в город, занимающий южную сторону: такой конец
+    // дороги считается закрытым, как и перекрёсток или монастырь.
+    public static TileDefinition RoadEndAtCity { get; } = new(
+        "sample-road-end-at-city",
+        TileTerrain.Road, TileTerrain.Field, TileTerrain.City, TileTerrain.Field,
+        new TileFeature("road", TileFeatureType.Road, new FeatureExit(TileSide.North)),
+        new TileFeature("city", TileFeatureType.City, new FeatureExit(TileSide.South)),
+        new TileFeature("west-field", TileFeatureType.Field,
+            new FeatureExit(TileSide.North, EdgeSlot.BeforeCenter),
+            new FeatureExit(TileSide.West, EdgeSlot.BeforeCenter),
+            new FeatureExit(TileSide.West, EdgeSlot.AfterCenter)),
+        new TileFeature("east-field", TileFeatureType.Field,
+            new FeatureExit(TileSide.North, EdgeSlot.AfterCenter),
+            new FeatureExit(TileSide.East, EdgeSlot.BeforeCenter),
+            new FeatureExit(TileSide.East, EdgeSlot.AfterCenter)));
+
+    // Монастырь с дорогой: дорога входит с юга и заканчивается у монастыря.
+    public static TileDefinition MonasteryWithRoad { get; } = new(
+        "sample-monastery-with-road",
+        TileTerrain.Field, TileTerrain.Field, TileTerrain.Road, TileTerrain.Field,
+        new TileFeature("monastery", TileFeatureType.Monastery),
+        new TileFeature("road", TileFeatureType.Road, new FeatureExit(TileSide.South)),
+        new TileFeature("field", TileFeatureType.Field,
+            new FeatureExit(TileSide.North, EdgeSlot.BeforeCenter),
+            new FeatureExit(TileSide.North, EdgeSlot.AfterCenter),
+            new FeatureExit(TileSide.East, EdgeSlot.BeforeCenter),
+            new FeatureExit(TileSide.East, EdgeSlot.AfterCenter),
+            new FeatureExit(TileSide.South, EdgeSlot.BeforeCenter),
+            new FeatureExit(TileSide.South, EdgeSlot.AfterCenter),
+            new FeatureExit(TileSide.West, EdgeSlot.BeforeCenter),
+            new FeatureExit(TileSide.West, EdgeSlot.AfterCenter)));
+
     public static TileDefinition Monastery { get; } = new(
         "sample-monastery",
         TileTerrain.Field, TileTerrain.Field, TileTerrain.Field, TileTerrain.Field,
