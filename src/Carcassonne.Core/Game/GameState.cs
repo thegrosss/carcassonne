@@ -3,6 +3,7 @@ using Carcassonne.Core.Board;
 using Carcassonne.Core.Features;
 using Carcassonne.Core.Meeples;
 using Carcassonne.Core.Players;
+using Carcassonne.Core.Scoring;
 using Carcassonne.Core.Tiles;
 
 namespace Carcassonne.Core.Game;
@@ -107,6 +108,10 @@ public sealed class GameState
     // Очки игроков: идентификатор игрока → накопленные очки.
     public IReadOnlyDictionary<string, int> Scores { get; }
 
+    // Итоги подсчёта очков за объекты, завершённые в последнем завершённом ходу:
+    // кто сколько получил и какие фигурки вернулись владельцам. Пусто, если ничего не завершилось.
+    public IReadOnlyList<FeatureScoreResult> LastScoringResults { get; private set; } = [];
+
     public int GetScore(string playerId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(playerId);
@@ -181,17 +186,46 @@ public sealed class GameState
     }
 
     /// <summary>
-    /// Передаёт ход следующему игроку по часовой стрелке и начинает его с этапа
-    /// <see cref="TurnPhase.PlaceTile"/>.
+    /// Завершает ход: подсчитывает очки за объекты, завершённые плиткой этого хода, обновляет счёт,
+    /// возвращает фигурки из завершённых объектов владельцам (правила, п. 3–5), затем передаёт ход
+    /// следующему игроку по часовой стрелке и начинает его с этапа <see cref="TurnPhase.PlaceTile"/>.
     /// </summary>
     /// <exception cref="InvalidOperationException">Действия текущего хода ещё не выполнены.</exception>
     public void PassTurn()
     {
         EnsurePhase(TurnPhase.PassTurn, "передать ход");
 
+        LastScoringResults = ScoreCompletedFeatures();
+
         currentPlayerIndex = (currentPlayerIndex + 1) % Players.Count;
         placedTilePosition = null;
         currentPhase = TurnPhase.PlaceTile;
+    }
+
+    // Очки за объекты, завершённые плиткой этого хода: счёт обновляется, фигурки возвращаются.
+    private IReadOnlyList<FeatureScoreResult> ScoreCompletedFeatures()
+    {
+        if (placedTilePosition is not { } placedTile)
+            return [];
+
+        BoardFeatureGraph graph = BoardFeatureGraph.Build(Board);
+        IReadOnlyList<FeatureScoreResult> results =
+            TurnScoring.CollectCompletedFeatures(graph, placedTile, Meeples);
+
+        foreach (FeatureScoreResult result in results)
+            ApplyScoring(result);
+
+        return results;
+    }
+
+    // Применяет результат подсчёта: очки получают указанные игроки, их фигурки возвращаются в запас.
+    private void ApplyScoring(FeatureScoreResult result)
+    {
+        foreach (PlayerScore scorer in result.Scorers)
+            scores[scorer.PlayerId] += scorer.Points;
+
+        foreach (MeeplePlacement meeple in result.MeeplesToReturn)
+            meeples.Remove(meeple);
     }
 
     private void EnsurePhase(TurnPhase expected, string action)
