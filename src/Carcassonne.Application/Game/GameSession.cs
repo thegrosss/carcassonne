@@ -112,7 +112,11 @@ public sealed class GameSession
         return GameActionResult.Success(State);
     }
 
-    /// <summary>Передаёт ход следующему игроку, когда действия хода завершены.</summary>
+    /// <summary>
+    /// Завершает ход, когда действия хода выполнены: подсчитывает очки за завершённые объекты,
+    /// обновляет счёт, возвращает фигурки владельцам и передаёт ход следующему игроку.
+    /// Итоги начисления возвращаются интерфейсу вместе с состоянием.
+    /// </summary>
     public GameActionResult PassTurn()
     {
         if (State.CurrentPhase != TurnPhase.PassTurn)
@@ -122,7 +126,7 @@ public sealed class GameSession
         }
 
         State.PassTurn();
-        return GameActionResult.Success(State);
+        return GameActionResult.Success(State, State.LastScoringResults);
     }
 
     /// <summary>
