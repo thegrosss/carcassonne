@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Carcassonne.Core.Board;
+using Carcassonne.Core.Features;
 using Carcassonne.Core.Meeples;
 using Carcassonne.Core.Players;
 using Carcassonne.Core.Tiles;
@@ -7,19 +8,26 @@ using Carcassonne.Core.Tiles;
 namespace Carcassonne.Core.Game;
 
 /// <summary>
-/// Начальное состояние партии: игроки в порядке хода, поле со стартовой плиткой,
-/// колода с заданным порядком плиток, пустой список фигурок и нулевой счёт игроков.
+/// Состояние партии: игроки в порядке хода, поле со стартовой и выложенными плитками,
+/// колода с заданным порядком плиток, текущий этап хода, фигурки на поле и счёт игроков.
 /// </summary>
 /// <remarks>
-/// Состояние создаётся по настройке <see cref="GameSetup"/> методом <see cref="Start"/>.
-/// Порядок плиток в колоде задаётся настройкой, поэтому начальное состояние воспроизводимо.
-/// Поле представлено словарём «клетка → плитка» и напрямую принимается уже готовыми проверками
-/// размещения (<see cref="TilePlacementValidator"/>) и графом связности участков.
+/// Партия начинается методом <see cref="Start"/> по настройке <see cref="GameSetup"/>.
+/// Ход проходит три этапа (правила, п. 3): <see cref="TurnPhase.PlaceTile"/> — игрок выкладывает
+/// плитку, <see cref="TurnPhase.PlaceMeeple"/> — ставит фигурку или пропускает установку,
+/// <see cref="TurnPhase.PassTurn"/> — ход передаётся следующему игроку по часовой стрелке.
+/// Нарушения правил размещения и установки фигурок возвращаются как результаты проверок,
+/// а вызов действия не на своём этапе — ошибка вызывающего кода, поэтому методы этапов бросают
+/// <see cref="InvalidOperationException"/>.
 /// </remarks>
 public sealed class GameState
 {
     private readonly Dictionary<BoardPosition, TileDefinition> board;
     private readonly Dictionary<string, int> scores;
+    private readonly List<MeeplePlacement> meeples;
+    private int currentPlayerIndex;
+    private TurnPhase currentPhase = TurnPhase.PlaceTile;
+    private BoardPosition? placedTilePosition;
 
     private GameState(Player[] players, TileDefinition startTile, BoardPosition startPosition, TileDeck deck)
     {
@@ -33,7 +41,7 @@ public sealed class GameState
         Board = new ReadOnlyDictionary<BoardPosition, TileDefinition>(board);
 
         // Ни один игрок ещё не выставил фигурку, у всех ноль очков.
-        List<MeeplePlacement> meeples = [];
+        meeples = [];
         Meeples = meeples.AsReadOnly();
 
         scores = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -45,6 +53,7 @@ public sealed class GameState
 
     /// <summary>
     /// Начинает партию: стартовая плитка выкладывается на поле, остальные плитки уходят в колоду.
+    /// Первый ход достаётся первому игроку и начинается с этапа <see cref="TurnPhase.PlaceTile"/>.
     /// </summary>
     public static GameState Start(GameSetup setup)
     {
@@ -62,10 +71,21 @@ public sealed class GameState
     // Игроки в порядке хода: первым ходит Players[0].
     public IReadOnlyList<Player> Players { get; }
 
-    // Номер игрока, чей ход наступил. В начальном состоянии ход у первого игрока.
-    public int CurrentPlayerIndex { get; }
+    // Номер игрока, чей ход идёт сейчас.
+    public int CurrentPlayerIndex => currentPlayerIndex;
 
     public Player CurrentPlayer => Players[CurrentPlayerIndex];
+
+    // Этап, который должен выполнить текущий игрок.
+    public TurnPhase CurrentPhase => currentPhase;
+
+    // Плитка, которую обязан выложить текущий игрок на этапе PlaceTile.
+    // На других этапах и при пустой колоде равна null.
+    public TileDefinition? CurrentTile =>
+        currentPhase == TurnPhase.PlaceTile && Deck.TryPeek(out TileDefinition? tile) ? tile : null;
+
+    // Клетка плитки, выложенной в этом ходу; null, пока плитка не выложена и после передачи хода.
+    public BoardPosition? PlacedTilePosition => placedTilePosition;
 
     // Стартовая плитка и клетка, в которую она выложена при подготовке партии.
     public TileDefinition StartTile { get; }
@@ -81,7 +101,7 @@ public sealed class GameState
     // Сколько плиток уже выложено на поле.
     public int PlacedTileCount => board.Count;
 
-    // Фигурки на поле. В начальном состоянии их нет.
+    // Фигурки на поле: поставленные игроками и ещё не возвращённые после подсчёта очков.
     public IReadOnlyList<MeeplePlacement> Meeples { get; }
 
     // Очки игроков: идентификатор игрока → накопленные очки.
@@ -96,6 +116,121 @@ public sealed class GameState
             : throw new KeyNotFoundException($"В партии нет игрока '{playerId}'.");
     }
 
+    /// <summary>
+    /// Первое действие хода: выкладывает верхнюю плитку колоды в указанную клетку с указанным
+    /// поворотом. Успешное выкладывание забирает плитку из колоды и переводит ход на этап
+    /// <see cref="TurnPhase.PlaceMeeple"/>; при нарушении правил размещения состояние не меняется.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Сейчас не этап выкладывания плитки или колода пуста.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Поворот не кратен 90 градусам.</exception>
+    public TilePlacementResult PlaceTile(TilePlacement placement)
+    {
+        EnsurePhase(TurnPhase.PlaceTile, "выложить плитку");
+
+        TileDefinition tile = CurrentTile ??
+            throw new InvalidOperationException("В колоде не осталось плиток — выкладывать нечего.");
+
+        TileDefinition rotated = Rotate(tile, placement.RotationDegrees);
+        TilePlacementResult result = TilePlacementValidator.Validate(Board, placement.Position, rotated);
+        if (!result.IsAllowed)
+            return result;
+
+        board[placement.Position] = rotated;
+        Deck.Draw();
+        placedTilePosition = placement.Position;
+        currentPhase = TurnPhase.PlaceMeeple;
+
+        return result;
+    }
+
+    /// <summary>
+    /// Второе действие хода: ставит фигурку текущего игрока на участок выложенной в этом ходу
+    /// плитки. Успешная установка переводит ход на этап <see cref="TurnPhase.PassTurn"/>.
+    /// Если участок занят, плитка не эта — состояние не меняется и возвращается причина отказа.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Сейчас не этап установки фигурки.</exception>
+    /// <exception cref="ArgumentException">Указанного участка нет на поле.</exception>
+    public MeeplePlacementResult PlaceMeeple(FeatureSegmentRef segment)
+    {
+        EnsurePhase(TurnPhase.PlaceMeeple, "поставить фигурку");
+
+        BoardPosition placedTile = placedTilePosition ??
+            throw new InvalidOperationException("Плитка этого хода ещё не выложена.");
+
+        BoardFeatureGraph graph = BoardFeatureGraph.Build(Board);
+        MeeplePlacementResult result =
+            MeeplePlacementValidator.Validate(graph, CurrentPlayer, Meeples, placedTile, segment);
+        if (!result.IsAllowed)
+            return result;
+
+        meeples.Add(new MeeplePlacement(CurrentPlayer.Id, segment));
+        currentPhase = TurnPhase.PassTurn;
+
+        return result;
+    }
+
+    /// <summary>
+    /// Пропускает установку фигурки и переводит ход на этап <see cref="TurnPhase.PassTurn"/>:
+    /// по правилам игрок не обязан выставлять фигурку каждый ход.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Сейчас не этап установки фигурки.</exception>
+    public void SkipMeeple()
+    {
+        EnsurePhase(TurnPhase.PlaceMeeple, "пропустить установку фигурки");
+        currentPhase = TurnPhase.PassTurn;
+    }
+
+    /// <summary>
+    /// Передаёт ход следующему игроку по часовой стрелке и начинает его с этапа
+    /// <see cref="TurnPhase.PlaceTile"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Действия текущего хода ещё не выполнены.</exception>
+    public void PassTurn()
+    {
+        EnsurePhase(TurnPhase.PassTurn, "передать ход");
+
+        currentPlayerIndex = (currentPlayerIndex + 1) % Players.Count;
+        placedTilePosition = null;
+        currentPhase = TurnPhase.PlaceTile;
+    }
+
+    private void EnsurePhase(TurnPhase expected, string action)
+    {
+        if (currentPhase == expected)
+            return;
+
+        throw new InvalidOperationException(
+            $"Нельзя {action}: сейчас этап «{DescribePhase(currentPhase)}», а нужен «{DescribePhase(expected)}».");
+    }
+
+    private static string DescribePhase(TurnPhase phase) => phase switch
+    {
+        TurnPhase.PlaceTile => "выложить плитку",
+        TurnPhase.PlaceMeeple => "поставить или пропустить фигурку",
+        TurnPhase.PassTurn => "передать ход",
+        _ => phase.ToString()
+    };
+
+    // Поворот плитки по часовой стрелке; угол должен быть кратен 90 градусам.
+    private static TileDefinition Rotate(TileDefinition tile, int rotationDegrees)
+    {
+        if (rotationDegrees % 90 != 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(rotationDegrees),
+                rotationDegrees,
+                "Поворот задаётся числом градусов, кратным 90.");
+        }
+
+        TileDefinition rotated = tile;
+        int turns = ((rotationDegrees / 90) % 4 + 4) % 4;
+        for (int i = 0; i < turns; i++)
+            rotated = rotated.RotateClockwise();
+
+        return rotated;
+    }
+
     public override string ToString() =>
-        $"Партия: игроков {Players.Count}, плиток на поле {board.Count}, в колоде {Deck.Count}";
+        $"Партия: игроков {Players.Count}, плиток на поле {board.Count}, в колоде {Deck.Count}, " +
+        $"ход '{CurrentPlayer.Id}', этап «{DescribePhase(currentPhase)}»";
 }
