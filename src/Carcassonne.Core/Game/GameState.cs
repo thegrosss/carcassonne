@@ -130,7 +130,7 @@ public sealed class GameState
         TileDefinition tile = CurrentTile ??
             throw new InvalidOperationException("В колоде не осталось плиток — выкладывать нечего.");
 
-        TileDefinition rotated = Rotate(tile, placement.RotationDegrees);
+        TileDefinition rotated = TileRotation.Rotate(tile, placement.RotationDegrees);
         TilePlacementResult result = TilePlacementValidator.Validate(Board, placement.Position, rotated);
         if (!result.IsAllowed)
             return result;
@@ -200,37 +200,28 @@ public sealed class GameState
             return;
 
         throw new InvalidOperationException(
-            $"Нельзя {action}: сейчас этап «{DescribePhase(currentPhase)}», а нужен «{DescribePhase(expected)}».");
+            $"Нельзя {action}: сейчас этап «{TurnPhaseDescription.Describe(currentPhase)}», " +
+            $"а нужен «{TurnPhaseDescription.Describe(expected)}».");
     }
 
-    private static string DescribePhase(TurnPhase phase) => phase switch
-    {
-        TurnPhase.PlaceTile => "выложить плитку",
-        TurnPhase.PlaceMeeple => "поставить или пропустить фигурку",
-        TurnPhase.PassTurn => "передать ход",
-        _ => phase.ToString()
-    };
-
-    // Поворот плитки по часовой стрелке; угол должен быть кратен 90 градусам.
-    private static TileDefinition Rotate(TileDefinition tile, int rotationDegrees)
-    {
-        if (rotationDegrees % 90 != 0)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(rotationDegrees),
-                rotationDegrees,
-                "Поворот задаётся числом градусов, кратным 90.");
-        }
-
-        TileDefinition rotated = tile;
-        int turns = ((rotationDegrees / 90) % 4 + 4) % 4;
-        for (int i = 0; i < turns; i++)
-            rotated = rotated.RotateClockwise();
-
-        return rotated;
-    }
+    /// <summary>
+    /// Делает неизменяемый снимок партии. Снимок копирует изменяемые данные, поэтому дальнейшие
+    /// изменения партии на него не влияют: по нему можно искать ходы в фоновом потоке.
+    /// </summary>
+    public GameSnapshot CaptureSnapshot() => new(
+        new ReadOnlyDictionary<BoardPosition, TileDefinition>(
+            new Dictionary<BoardPosition, TileDefinition>(board)),
+        [.. Deck.Remaining],
+        Players,
+        currentPlayerIndex,
+        currentPhase,
+        placedTilePosition,
+        Array.AsReadOnly(meeples.ToArray()),
+        new ReadOnlyDictionary<string, int>(new Dictionary<string, int>(scores, StringComparer.Ordinal)),
+        StartTile,
+        StartPosition);
 
     public override string ToString() =>
         $"Партия: игроков {Players.Count}, плиток на поле {board.Count}, в колоде {Deck.Count}, " +
-        $"ход '{CurrentPlayer.Id}', этап «{DescribePhase(currentPhase)}»";
+        $"ход '{CurrentPlayer.Id}', этап «{TurnPhaseDescription.Describe(currentPhase)}»";
 }
