@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Carcassonne.Core.Board;
+using Carcassonne.Core.Features;
 using Carcassonne.Core.Tiles;
 using Xunit;
 
@@ -259,6 +260,93 @@ public class BoardViewTests
         Assert.Empty(canvas.Children.OfType<Border>());
         Assert.Null(highlight.Child);
     });
+
+    [Fact]
+    public Task MainWindowDrawsFiguresInTheirPlayerColors() => RunOnStaThread(() =>
+    {
+        var window = new MainWindow();
+        var view = Assert.IsType<BoardView>(window.Content);
+        Canvas canvas = ArrangeBoard(view);
+        RenderTargetBitmap image = RenderBoard(view);
+
+        Border city = FindFeatureMarker(canvas, new(new(0, 0), "city"));
+        Border road = FindFeatureMarker(canvas, new(new(-1, 0), "road"));
+        Border field = FindFeatureMarker(canvas, new(new(0, 0), "field"));
+
+        Assert.Equal(Colors.Firebrick, ReadPixel(image, city.TranslatePoint(new Point(12, 16), view)));
+        Assert.Equal(Colors.RoyalBlue, ReadPixel(image, road.TranslatePoint(new Point(12, 16), view)));
+        Assert.Null(field.Child);
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData(0, 0, "city")]
+    [InlineData(0, 0, "road")]
+    [InlineData(0, 0, "field")]
+    [InlineData(-1, 0, "road")]
+    public Task SelectsTheFeatureAtItsMarkerAfterZoomAndPan(int x, int y, string featureId) => RunOnStaThread(() =>
+    {
+        var window = new MainWindow();
+        var view = Assert.IsType<BoardView>(window.Content);
+        Canvas canvas = ArrangeBoard(view);
+        var expected = new FeatureSegmentRef(new(x, y), featureId);
+        Border marker = FindFeatureMarker(canvas, expected);
+        BoardPosition? selectedCell = null;
+        FeatureSegmentRef? selectedFeature = null;
+        view.CellSelected += position => selectedCell = position;
+        view.FeatureSelected += feature => selectedFeature = feature;
+        view.ZoomAt(new Point(330, 200), 120);
+        view.Pan(new Vector(61, -32));
+
+        view.SelectCellAt(marker.TranslatePoint(new Point(12, 12), view));
+
+        Assert.Equal(expected.Position, selectedCell);
+        Assert.Equal(expected, selectedFeature);
+        window.Close();
+    });
+
+    [Fact]
+    public Task LeftClickOnAFeatureMarkerShowsItsIdentifier() => RunOnStaThread(() =>
+    {
+        var window = new MainWindow();
+        var view = Assert.IsType<BoardView>(window.Content);
+        Canvas canvas = ArrangeBoard(view);
+        Border marker = FindFeatureMarker(canvas, new(new(-1, 0), "road"));
+        view.Pan(Mouse.GetPosition(view) - marker.TranslatePoint(new Point(12, 12), view));
+        var click = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent };
+
+        view.RaiseEvent(click);
+
+        Assert.True(click.Handled);
+        Assert.Equal("Каркассон — участок road (-1, 0)", window.Title);
+        window.Close();
+    });
+
+    [Fact]
+    public Task ShowingUpdatedFiguresClearsThePreviousOnes() => RunOnStaThread(() =>
+    {
+        var view = new BoardView();
+        var position = new BoardPosition(0, 0);
+        var city = new FeatureSegmentRef(position, "city");
+        var anchors = new Dictionary<FeatureSegmentRef, Point> { [city] = new(0.5, 0.22) };
+        var colors = new Dictionary<string, Brush> { ["red"] = Brushes.Firebrick };
+        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition> { [position] = SampleTiles.StartingTile });
+        view.ShowFeatures(anchors, [new("red", city)], colors);
+        Canvas canvas = ArrangeBoard(view);
+        Assert.IsType<Grid>(FindFeatureMarker(canvas, city).Child);
+
+        view.ShowFeatures(anchors, [], colors);
+
+        Assert.Null(FindFeatureMarker(canvas, city).Child);
+    });
+
+    private static Border FindFeatureMarker(Canvas canvas, FeatureSegmentRef segment)
+    {
+        var markers = canvas.Children.OfType<Grid>()
+            .SelectMany(tile => tile.Children.OfType<Canvas>())
+            .SelectMany(layer => layer.Children.OfType<Border>());
+        return Assert.Single(markers, marker => marker.Tag is FeatureSegmentRef reference && reference == segment);
+    }
 
     private static RenderTargetBitmap RenderBoard(BoardView view)
     {
