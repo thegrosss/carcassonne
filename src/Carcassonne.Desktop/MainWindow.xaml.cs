@@ -1,4 +1,6 @@
 using System.Windows;
+using Carcassonne.Core.Board;
+using Carcassonne.Core.Tiles;
 
 namespace Carcassonne.Desktop;
 
@@ -7,5 +9,13 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+
+        Board.ShowTiles(new Dictionary<BoardPosition, TileDefinition>
+        {
+            [new(0, 0)] = SampleTiles.StartingTile,
+            [new(-1, 0)] = TileRotation.Rotate(SampleTiles.StraightRoad, 90),
+            [new(0, -1)] = TileRotation.Rotate(SampleTiles.CityEnd, 180),
+            [new(1, 0)] = TileRotation.Rotate(SampleTiles.CurvedRoad, 270)
+        });
     }
 }

@@ -1,0 +1,10 @@
+<UserControl x:Class="Carcassonne.Desktop.BoardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="#E8EDE6"
+             ClipToBounds="True"
+             UseLayoutRounding="True">
+    <Canvas x:Name="BoardCanvas"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center" />
+</UserControl>
