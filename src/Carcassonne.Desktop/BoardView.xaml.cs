@@ -2,7 +2,10 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using Carcassonne.Core.Board;
+using Carcassonne.Core.Features;
+using Carcassonne.Core.Meeples;
 using Carcassonne.Core.Tiles;
 
 namespace Carcassonne.Desktop;
@@ -10,13 +13,16 @@ namespace Carcassonne.Desktop;
 public partial class BoardView : UserControl
 {
     private const double TileSize = 96;
+    private const double FeatureMarkerSize = 24;
     private readonly MatrixTransform boardTransform = new();
+    private readonly Dictionary<BoardPosition, (TileDefinition Tile, Canvas Layer)> featureLayers = new();
     private Dictionary<BoardPosition, (Border Highlight, TileDefinition Tile)> placementOptions = new();
     private BoardPosition topLeftCell;
     private Point? dragPoint;
     private Border? previewHighlight;
 
     public event Action<BoardPosition>? CellSelected;
+    public event Action<FeatureSegmentRef>? FeatureSelected;
 
     public BoardView()
     {
@@ -28,6 +34,7 @@ public partial class BoardView : UserControl
     {
         ClearPreview();
         placementOptions.Clear();
+        featureLayers.Clear();
         BoardCanvas.Children.Clear();
         BoardCanvas.Width = 0;
         BoardCanvas.Height = 0;
@@ -43,7 +50,74 @@ public partial class BoardView : UserControl
         BoardCanvas.Height = (tiles.Keys.Max(position => position.Y) - (double)topLeftCell.Y + 1) * TileSize;
 
         foreach (var (position, tile) in tiles)
-            AddToCell(CreateTile(position, tile), position);
+        {
+            Grid tileView = CreateTile(position, tile);
+            var layer = new Canvas();
+            tileView.Children.Add(layer);
+            featureLayers.Add(position, (tile, layer));
+            AddToCell(tileView, position);
+        }
+    }
+
+    public void ShowFeatures(
+        IReadOnlyDictionary<FeatureSegmentRef, Point> featureAnchors,
+        IReadOnlyList<MeeplePlacement> meeples,
+        IReadOnlyDictionary<string, Brush> playerColors)
+    {
+        var playersBySegment = meeples.ToDictionary(meeple => meeple.Segment, meeple => meeple.PlayerId);
+
+        foreach (var (position, tileView) in featureLayers)
+        {
+            tileView.Layer.Children.Clear();
+            foreach (TileFeature feature in tileView.Tile.Features)
+            {
+                var segment = new FeatureSegmentRef(position, feature.Id);
+                if (!featureAnchors.TryGetValue(segment, out Point anchor))
+                    continue;
+
+                var marker = new Border
+                {
+                    Width = FeatureMarkerSize,
+                    Height = FeatureMarkerSize,
+                    Background = Brushes.FloralWhite,
+                    BorderBrush = Brushes.SlateGray,
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(FeatureMarkerSize / 2),
+                    Cursor = Cursors.Hand,
+                    Tag = segment,
+                    ToolTip = feature.Id
+                };
+
+                if (playersBySegment.TryGetValue(segment, out string? playerId))
+                {
+                    Brush color = playerColors.TryGetValue(playerId, out Brush? brush) ? brush : Brushes.DarkSlateGray;
+                    marker.Child = CreateMeeple(color);
+                }
+
+                Canvas.SetLeft(marker, anchor.X * (TileSize - 2) - FeatureMarkerSize / 2);
+                Canvas.SetTop(marker, anchor.Y * (TileSize - 2) - FeatureMarkerSize / 2);
+                tileView.Layer.Children.Add(marker);
+            }
+        }
+    }
+
+    private static Grid CreateMeeple(Brush color)
+    {
+        var figure = new Grid { IsHitTestVisible = false };
+        figure.Children.Add(new Ellipse
+        {
+            Width = 8,
+            Height = 8,
+            Fill = color,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top
+        });
+        figure.Children.Add(new Polygon
+        {
+            Points = new PointCollection { new(7, 9), new(15, 9), new(20, 20), new(2, 20) },
+            Fill = color
+        });
+        return figure;
     }
 
     public void ShowPlacements(TileDefinition tile, IReadOnlyList<TilePlacement> placements)
@@ -132,8 +206,27 @@ public partial class BoardView : UserControl
 
     public void SelectCellAt(Point point)
     {
-        if (GetCellAt(point) is BoardPosition position)
-            CellSelected?.Invoke(position);
+        if (GetCellAt(point) is not BoardPosition position)
+            return;
+
+        FeatureSegmentRef? feature = GetFeatureAt(point);
+        CellSelected?.Invoke(position);
+        if (feature is FeatureSegmentRef segment)
+            FeatureSelected?.Invoke(segment);
+    }
+
+    private FeatureSegmentRef? GetFeatureAt(Point point)
+    {
+        DependencyObject? hit = VisualTreeHelper.HitTest(this, point)?.VisualHit;
+        while (hit is not null && hit != this)
+        {
+            if (hit is Border { Tag: FeatureSegmentRef segment })
+                return segment;
+
+            hit = VisualTreeHelper.GetParent(hit);
+        }
+
+        return null;
     }
 
     private BoardPosition? GetCellAt(Point point)

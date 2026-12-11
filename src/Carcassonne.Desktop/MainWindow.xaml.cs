@@ -1,5 +1,7 @@
 using System.Windows;
+using System.Windows.Media;
 using Carcassonne.Core.Board;
+using Carcassonne.Core.Features;
 using Carcassonne.Core.Tiles;
 
 namespace Carcassonne.Desktop;
@@ -10,6 +12,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Board.CellSelected += position => Title = $"Каркассон — клетка ({position.X}, {position.Y})";
+        Board.FeatureSelected += segment => Title = $"Каркассон — участок {segment.FeatureId} ({segment.Position.X}, {segment.Position.Y})";
 
         Board.ShowTiles(new Dictionary<BoardPosition, TileDefinition>
         {
@@ -26,5 +29,18 @@ public partial class MainWindow : Window
             new(new(1, 1), 180),
             new(new(2, 0), 0)
         ]);
+
+        var city = new FeatureSegmentRef(new(0, 0), "city");
+        var road = new FeatureSegmentRef(new(-1, 0), "road");
+        Board.ShowFeatures(
+            new Dictionary<FeatureSegmentRef, Point>
+            {
+                [city] = new(0.5, 0.22),
+                [road] = new(0.84, 0.5),
+                [new(new(0, 0), "road")] = new(0.84, 0.5),
+                [new(new(0, 0), "field")] = new(0.5, 0.78)
+            },
+            [new("red", city), new("blue", road)],
+            new Dictionary<string, Brush> { ["red"] = Brushes.Firebrick, ["blue"] = Brushes.RoyalBlue });
     }
 }
