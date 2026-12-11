@@ -11,8 +11,10 @@ public partial class BoardView : UserControl
 {
     private const double TileSize = 96;
     private readonly MatrixTransform boardTransform = new();
+    private Dictionary<BoardPosition, (Border Highlight, TileDefinition Tile)> placementOptions = new();
     private BoardPosition topLeftCell;
     private Point? dragPoint;
+    private Border? previewHighlight;
 
     public event Action<BoardPosition>? CellSelected;
 
@@ -24,6 +26,8 @@ public partial class BoardView : UserControl
 
     public void ShowTiles(IReadOnlyDictionary<BoardPosition, TileDefinition> tiles)
     {
+        ClearPreview();
+        placementOptions.Clear();
         BoardCanvas.Children.Clear();
         BoardCanvas.Width = 0;
         BoardCanvas.Height = 0;
@@ -35,18 +39,76 @@ public partial class BoardView : UserControl
             tiles.Keys.Min(position => position.X),
             tiles.Keys.Min(position => position.Y));
 
-        foreach (var (position, tile) in tiles)
-        {
-            double left = (position.X - (double)topLeftCell.X) * TileSize;
-            double top = (position.Y - (double)topLeftCell.Y) * TileSize;
-            Grid tileView = CreateTile(position, tile);
+        BoardCanvas.Width = (tiles.Keys.Max(position => position.X) - (double)topLeftCell.X + 1) * TileSize;
+        BoardCanvas.Height = (tiles.Keys.Max(position => position.Y) - (double)topLeftCell.Y + 1) * TileSize;
 
-            Canvas.SetLeft(tileView, left);
-            Canvas.SetTop(tileView, top);
-            BoardCanvas.Children.Add(tileView);
-            BoardCanvas.Width = Math.Max(BoardCanvas.Width, left + TileSize);
-            BoardCanvas.Height = Math.Max(BoardCanvas.Height, top + TileSize);
+        foreach (var (position, tile) in tiles)
+            AddToCell(CreateTile(position, tile), position);
+    }
+
+    public void ShowPlacements(TileDefinition tile, IReadOnlyList<TilePlacement> placements)
+    {
+        var options = new Dictionary<BoardPosition, (Border Highlight, TileDefinition Tile)>();
+        foreach (TilePlacement placement in placements)
+        {
+            if (options.ContainsKey(placement.Position))
+                continue;
+
+            var highlight = new Border
+            {
+                Width = TileSize,
+                Height = TileSize,
+                Background = Brushes.LightCyan,
+                BorderBrush = Brushes.Teal,
+                BorderThickness = new Thickness(1),
+                IsHitTestVisible = false
+            };
+            TileDefinition rotated = TileRotation.Rotate(tile, placement.RotationDegrees);
+            options.Add(placement.Position, (highlight, rotated));
         }
+
+        ClearPreview();
+        foreach (var option in placementOptions.Values)
+            BoardCanvas.Children.Remove(option.Highlight);
+
+        placementOptions = options;
+        foreach (var (position, option) in placementOptions)
+            AddToCell(option.Highlight, position);
+    }
+
+    public void PreviewPlacementAt(Point point)
+    {
+        if (GetCellAt(point) is not BoardPosition cell || !placementOptions.TryGetValue(cell, out var option))
+        {
+            ClearPreview();
+            return;
+        }
+
+        if (previewHighlight == option.Highlight)
+            return;
+
+        ClearPreview();
+        Grid preview = CreateTile(cell, option.Tile);
+        preview.Margin = new Thickness(0);
+        preview.Opacity = 0.7;
+        option.Highlight.Child = preview;
+        previewHighlight = option.Highlight;
+    }
+
+    private void ClearPreview()
+    {
+        if (previewHighlight is null)
+            return;
+
+        previewHighlight.Child = null;
+        previewHighlight = null;
+    }
+
+    private void AddToCell(FrameworkElement element, BoardPosition position)
+    {
+        Canvas.SetLeft(element, (position.X - (double)topLeftCell.X) * TileSize);
+        Canvas.SetTop(element, (position.Y - (double)topLeftCell.Y) * TileSize);
+        BoardCanvas.Children.Add(element);
     }
 
     public void ZoomAt(Point point, int wheelDelta)
@@ -70,17 +132,29 @@ public partial class BoardView : UserControl
 
     public void SelectCellAt(Point point)
     {
+        if (GetCellAt(point) is BoardPosition position)
+            CellSelected?.Invoke(position);
+    }
+
+    private BoardPosition? GetCellAt(Point point)
+    {
         Point local = TranslatePoint(point, BoardCanvas);
         double x = topLeftCell.X + Math.Floor(local.X / TileSize);
         double y = topLeftCell.Y + Math.Floor(local.Y / TileSize);
 
         if (x is >= int.MinValue and <= int.MaxValue && y is >= int.MinValue and <= int.MaxValue)
-            CellSelected?.Invoke(new BoardPosition((int)x, (int)y));
+            return new BoardPosition((int)x, (int)y);
+
+        return null;
     }
 
     private void OnBoardMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        ZoomAt(e.GetPosition(this), e.Delta);
+        Point current = e.GetPosition(this);
+        ZoomAt(current, e.Delta);
+        if (dragPoint is null)
+            PreviewPlacementAt(current);
+
         e.Handled = true;
     }
 
@@ -89,6 +163,7 @@ public partial class BoardView : UserControl
         if (e.ChangedButton == MouseButton.Right && CaptureMouse())
         {
             dragPoint = e.GetPosition(this);
+            ClearPreview();
             e.Handled = true;
         }
         else if (e.ChangedButton == MouseButton.Left && dragPoint is null)
@@ -100,12 +175,20 @@ public partial class BoardView : UserControl
 
     private void OnBoardMouseMove(object sender, MouseEventArgs e)
     {
-        if (dragPoint is not Point previous)
-            return;
-
         Point current = e.GetPosition(this);
-        Pan(current - previous);
-        dragPoint = current;
+        if (dragPoint is Point previous)
+        {
+            Pan(current - previous);
+            dragPoint = current;
+            return;
+        }
+
+        PreviewPlacementAt(current);
+    }
+
+    private void OnBoardMouseLeave(object sender, MouseEventArgs e)
+    {
+        ClearPreview();
     }
 
     private void OnBoardMouseUp(object sender, MouseButtonEventArgs e)
@@ -114,6 +197,9 @@ public partial class BoardView : UserControl
             return;
 
         ReleaseMouseCapture();
+        if (IsMouseOver)
+            PreviewPlacementAt(e.GetPosition(this));
+
         e.Handled = true;
     }
 

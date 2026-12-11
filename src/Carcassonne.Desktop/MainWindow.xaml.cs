@@ -18,5 +18,13 @@ public partial class MainWindow : Window
             [new(0, -1)] = TileRotation.Rotate(SampleTiles.CityEnd, 180),
             [new(1, 0)] = TileRotation.Rotate(SampleTiles.CurvedRoad, 270)
         });
+
+        Board.ShowPlacements(SampleTiles.RoadEnd,
+        [
+            new(new(-2, 0), 270),
+            new(new(0, -2), 90),
+            new(new(1, 1), 180),
+            new(new(2, 0), 0)
+        ]);
     }
 }
