@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Carcassonne.Core.Board;
@@ -85,6 +86,94 @@ public class BoardViewTests
         Assert.Equal(0, canvas.Width);
         Assert.Equal(0, canvas.Height);
     });
+
+    [Theory]
+    [InlineData(48, 48, -1, -1)]
+    [InlineData(-1, 142, -2, 0)]
+    [InlineData(143, -1, 0, -2)]
+    [InlineData(240, 240, 1, 1)]
+    public Task SelectsTheCellAfterZoomAndPan(int localX, int localY, int expectedX, int expectedY) => RunOnStaThread(() =>
+    {
+        var view = new BoardView();
+        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition>
+        {
+            [new(-1, -1)] = SampleTiles.StartingTile,
+            [new(1, 1)] = SampleTiles.StraightRoad
+        });
+        Canvas canvas = ArrangeBoard(view);
+        Point local = new(localX, localY);
+        Point before = canvas.TranslatePoint(local, view);
+        Point cursor = new(330, 200);
+        Vector pan = new(155, -86);
+        BoardPosition? selected = null;
+        view.CellSelected += position => selected = position;
+
+        view.ZoomAt(cursor, 120);
+        view.Pan(pan);
+        Point click = cursor + (before - cursor) * 1.2 + pan;
+        view.SelectCellAt(click);
+
+        Point after = canvas.TranslatePoint(local, view);
+        Assert.Equal(click.X, after.X, 7);
+        Assert.Equal(click.Y, after.Y, 7);
+        Assert.Equal(new BoardPosition(expectedX, expectedY), selected);
+    });
+
+    [Theory]
+    [InlineData(120, 1.2)]
+    [InlineData(-120, 0.8333333333333334)]
+    [InlineData(2400, 3)]
+    [InlineData(-2400, 0.5)]
+    public Task ZoomKeepsThePointUnderTheCursorFixed(int wheelDelta, double expectedScale) => RunOnStaThread(() =>
+    {
+        var view = new BoardView();
+        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition>
+        {
+            [new(0, 0)] = SampleTiles.StartingTile
+        });
+        Canvas canvas = ArrangeBoard(view);
+        view.Pan(new Vector(-39, 68));
+        Point cursor = new(323, 289);
+        Point before = view.TranslatePoint(cursor, canvas);
+
+        view.ZoomAt(cursor, wheelDelta);
+
+        Point after = view.TranslatePoint(cursor, canvas);
+        Point left = canvas.TranslatePoint(new Point(0, 0), view);
+        Point right = canvas.TranslatePoint(new Point(96, 0), view);
+        Assert.Equal(expectedScale * 96, right.X - left.X, 7);
+        Assert.Equal(before.X, after.X, 7);
+        Assert.Equal(before.Y, after.Y, 7);
+    });
+
+    [Fact]
+    public Task LeftClickAfterMouseWheelShowsTheSelectedCoordinates() => RunOnStaThread(() =>
+    {
+        var window = new MainWindow();
+        var view = Assert.IsType<BoardView>(window.Content);
+        Canvas canvas = ArrangeBoard(view);
+        Point tileCenter = canvas.TranslatePoint(new Point(48, 144), view);
+        view.Pan(Mouse.GetPosition(view) - tileCenter);
+
+        var wheel = new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, 120) { RoutedEvent = Mouse.MouseWheelEvent };
+        var click = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent };
+        view.RaiseEvent(wheel);
+        view.RaiseEvent(click);
+
+        Assert.True(wheel.Handled);
+        Assert.True(click.Handled);
+        Assert.Equal("Каркассон — клетка (-1, 0)", window.Title);
+        window.Close();
+    });
+
+    private static Canvas ArrangeBoard(BoardView view)
+    {
+        var viewport = new Size(720, 540);
+        view.Measure(viewport);
+        view.Arrange(new Rect(viewport));
+        view.UpdateLayout();
+        return Assert.IsType<Canvas>(view.Content);
+    }
 
     private static Task RunOnStaThread(Action test)
     {

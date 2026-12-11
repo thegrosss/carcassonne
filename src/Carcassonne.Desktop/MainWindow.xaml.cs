@@ -9,6 +9,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Board.CellSelected += position => Title = $"Каркассон — клетка ({position.X}, {position.Y})";
 
         Board.ShowTiles(new Dictionary<BoardPosition, TileDefinition>
         {

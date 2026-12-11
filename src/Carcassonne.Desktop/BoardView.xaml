@@ -3,7 +3,12 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Background="#E8EDE6"
              ClipToBounds="True"
-             UseLayoutRounding="True">
+             UseLayoutRounding="True"
+             MouseWheel="OnBoardMouseWheel"
+             MouseDown="OnBoardMouseDown"
+             MouseMove="OnBoardMouseMove"
+             MouseUp="OnBoardMouseUp"
+             LostMouseCapture="OnBoardLostMouseCapture">
     <Canvas x:Name="BoardCanvas"
             HorizontalAlignment="Center"
             VerticalAlignment="Center" />
