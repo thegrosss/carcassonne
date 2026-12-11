@@ -18,7 +18,7 @@ public class BoardViewTests
         var view = Assert.IsType<BoardView>(window.Content);
         var canvas = Assert.IsType<Canvas>(view.Content);
 
-        var tiles = canvas.Children.Cast<Grid>()
+        var tiles = canvas.Children.OfType<Grid>()
             .OrderBy(Canvas.GetLeft)
             .ThenBy(Canvas.GetTop)
             .Select(tile => (tile.Children.OfType<TextBlock>().Single().Text, Canvas.GetLeft(tile), Canvas.GetTop(tile)))
@@ -62,9 +62,7 @@ public class BoardViewTests
 
         foreach (var (side, point) in edgePoints)
         {
-            var pixel = new byte[4];
-            image.CopyPixels(new Int32Rect(point.X, point.Y, 1, 1), pixel, 4, 0);
-            Color actual = Color.FromArgb(pixel[3], pixel[2], pixel[1], pixel[0]);
+            Color actual = ReadPixel(image, new Point(point.X, point.Y));
             Color expected = side == expectedSide ? Colors.BurlyWood : Colors.DarkOliveGreen;
             Assert.Equal(expected, actual);
         }
@@ -78,10 +76,13 @@ public class BoardViewTests
         {
             [new(0, 0)] = SampleTiles.StartingTile
         });
+        view.ShowPlacements(SampleTiles.RoadEnd, [new(new(-1, 0), 270)]);
+        Canvas canvas = ArrangeBoard(view);
+        view.PreviewPlacementAt(canvas.TranslatePoint(new Point(-48, 48), view));
 
         view.ShowTiles(new Dictionary<BoardPosition, TileDefinition>());
+        view.PreviewPlacementAt(canvas.TranslatePoint(new Point(-48, 48), view));
 
-        var canvas = Assert.IsType<Canvas>(view.Content);
         Assert.Empty(canvas.Children);
         Assert.Equal(0, canvas.Width);
         Assert.Equal(0, canvas.Height);
@@ -165,6 +166,114 @@ public class BoardViewTests
         Assert.Equal("Каркассон — клетка (-1, 0)", window.Title);
         window.Close();
     });
+
+    [Fact]
+    public Task MainWindowHighlightsOnlyTheSuppliedCells() => RunOnStaThread(() =>
+    {
+        var window = new MainWindow();
+        var view = Assert.IsType<BoardView>(window.Content);
+        Canvas canvas = ArrangeBoard(view);
+        RenderTargetBitmap image = RenderBoard(view);
+
+        var highlights = canvas.Children.OfType<Border>().OrderBy(Canvas.GetLeft).ToArray();
+        Assert.Equal(new[] { (-96d, 96d), (96d, -96d), (192d, 192d), (288d, 96d) },
+            highlights.Select(highlight => (Canvas.GetLeft(highlight), Canvas.GetTop(highlight))));
+
+        foreach (Border highlight in highlights)
+        {
+            Point center = highlight.TranslatePoint(new Point(48, 48), view);
+            Assert.Equal(Colors.LightCyan, ReadPixel(image, center));
+            Assert.Null(highlight.Child);
+        }
+
+        var background = Assert.IsType<SolidColorBrush>(view.Background);
+        Assert.Equal(background.Color, ReadPixel(image, canvas.TranslatePoint(new Point(-48, 48), view)));
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData(0, HorizontalAlignment.Center, VerticalAlignment.Bottom)]
+    [InlineData(90, HorizontalAlignment.Left, VerticalAlignment.Center)]
+    [InlineData(180, HorizontalAlignment.Center, VerticalAlignment.Top)]
+    [InlineData(270, HorizontalAlignment.Right, VerticalAlignment.Center)]
+    public Task PreviewsTheSuppliedRotationAfterZoomAndPan(
+        int angle, HorizontalAlignment horizontal, VerticalAlignment vertical) => RunOnStaThread(() =>
+    {
+        var view = new BoardView();
+        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition> { [new(0, 0)] = SampleTiles.StartingTile });
+        view.ShowPlacements(SampleTiles.RoadEnd,
+        [
+            new(new(-1, 0), angle),
+            new(new(-1, 0), angle + 90),
+            new(new(0, 1), 180)
+        ]);
+        Canvas canvas = ArrangeBoard(view);
+        view.ZoomAt(new Point(330, 200), 120);
+        view.Pan(new Vector(61, -32));
+
+        view.PreviewPlacementAt(canvas.TranslatePoint(new Point(-48, 48), view));
+
+        var highlights = canvas.Children.OfType<Border>().OrderBy(Canvas.GetLeft).ToArray();
+        Assert.Equal(2, highlights.Length);
+        var preview = Assert.IsType<Grid>(highlights[0].Child);
+        Assert.Equal((-96d, 0d), (Canvas.GetLeft(highlights[0]), Canvas.GetTop(highlights[0])));
+        var road = Assert.Single(preview.Children.OfType<Border>(), edge => edge.Background == Brushes.BurlyWood);
+        Assert.Equal(horizontal, road.HorizontalAlignment);
+        Assert.Equal(vertical, road.VerticalAlignment);
+        Assert.Null(highlights[1].Child);
+
+        RenderTargetBitmap image = RenderBoard(view);
+        Border field = preview.Children.OfType<Border>().First(edge => edge.Background == Brushes.DarkOliveGreen);
+        Color roadPixel = ReadPixel(image, EdgeCenter(road));
+        Color fieldPixel = ReadPixel(image, EdgeCenter(field));
+        Assert.True(roadPixel.R > fieldPixel.R);
+
+        view.PreviewPlacementAt(canvas.TranslatePoint(new Point(48, 144), view));
+        Assert.Null(highlights[0].Child);
+        Assert.IsType<Grid>(highlights[1].Child);
+
+        view.PreviewPlacementAt(canvas.TranslatePoint(new Point(48, 48), view));
+        Assert.Null(highlights[1].Child);
+
+        Point EdgeCenter(Border edge) => edge.TranslatePoint(new Point(edge.ActualWidth / 2, edge.ActualHeight / 2), view);
+    });
+
+    [Fact]
+    public Task MouseMoveShowsThePreviewAndMouseLeaveHidesIt() => RunOnStaThread(() =>
+    {
+        var view = new BoardView();
+        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition> { [new(0, 0)] = SampleTiles.StartingTile });
+        view.ShowPlacements(SampleTiles.RoadEnd, [new(new(-1, 0), 270)]);
+        Canvas canvas = ArrangeBoard(view);
+        var highlight = Assert.Single(canvas.Children.OfType<Border>());
+        view.Pan(Mouse.GetPosition(view) - canvas.TranslatePoint(new Point(-48, 48), view));
+
+        view.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseMoveEvent });
+        Assert.IsType<Grid>(highlight.Child);
+
+        view.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseLeaveEvent });
+        Assert.Null(highlight.Child);
+
+        view.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseMoveEvent });
+        view.ShowPlacements(SampleTiles.RoadEnd, []);
+        Assert.Empty(canvas.Children.OfType<Border>());
+        Assert.Null(highlight.Child);
+    });
+
+    private static RenderTargetBitmap RenderBoard(BoardView view)
+    {
+        view.UpdateLayout();
+        var image = new RenderTargetBitmap((int)view.ActualWidth, (int)view.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        image.Render(view);
+        return image;
+    }
+
+    private static Color ReadPixel(BitmapSource image, Point point)
+    {
+        var pixel = new byte[4];
+        image.CopyPixels(new Int32Rect((int)point.X, (int)point.Y, 1, 1), pixel, 4, 0);
+        return Color.FromArgb(pixel[3], pixel[2], pixel[1], pixel[0]);
+    }
 
     private static Canvas ArrangeBoard(BoardView view)
     {

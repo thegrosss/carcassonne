@@ -7,9 +7,11 @@
              MouseWheel="OnBoardMouseWheel"
              MouseDown="OnBoardMouseDown"
              MouseMove="OnBoardMouseMove"
+             MouseLeave="OnBoardMouseLeave"
              MouseUp="OnBoardMouseUp"
              LostMouseCapture="OnBoardLostMouseCapture">
     <Canvas x:Name="BoardCanvas"
+            ClipToBounds="False"
             HorizontalAlignment="Center"
             VerticalAlignment="Center" />
 </UserControl>
