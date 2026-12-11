@@ -53,18 +53,10 @@ public class BoardViewTests
         var image = new RenderTargetBitmap(96, 96, 96, 96, PixelFormats.Pbgra32);
         image.Render(view);
 
-        var edgePoints = new Dictionary<TileSide, (int X, int Y)>
+        foreach (TileSide side in BoardGeometry.Sides)
         {
-            [TileSide.North] = (48, 4),
-            [TileSide.East] = (92, 48),
-            [TileSide.South] = (48, 92),
-            [TileSide.West] = (4, 48)
-        };
-
-        foreach (var (side, point) in edgePoints)
-        {
-            Color actual = ReadPixel(image, new Point(point.X, point.Y));
-            Color expected = side == expectedSide ? Colors.BurlyWood : Colors.DarkOliveGreen;
+            Color actual = ReadPixel(image, EdgeSample(side));
+            Color expected = side == expectedSide ? Colors.Wheat : Colors.DarkSeaGreen;
             Assert.Equal(expected, actual);
         }
     });
@@ -193,12 +185,11 @@ public class BoardViewTests
     });
 
     [Theory]
-    [InlineData(0, HorizontalAlignment.Center, VerticalAlignment.Bottom)]
-    [InlineData(90, HorizontalAlignment.Left, VerticalAlignment.Center)]
-    [InlineData(180, HorizontalAlignment.Center, VerticalAlignment.Top)]
-    [InlineData(270, HorizontalAlignment.Right, VerticalAlignment.Center)]
-    public Task PreviewsTheSuppliedRotationAfterZoomAndPan(
-        int angle, HorizontalAlignment horizontal, VerticalAlignment vertical) => RunOnStaThread(() =>
+    [InlineData(0, TileSide.South)]
+    [InlineData(90, TileSide.West)]
+    [InlineData(180, TileSide.North)]
+    [InlineData(270, TileSide.East)]
+    public Task PreviewsTheSuppliedRotationAfterZoomAndPan(int angle, TileSide expectedSide) => RunOnStaThread(() =>
     {
         var view = new BoardView();
         view.ShowTiles(new Dictionary<BoardPosition, TileDefinition> { [new(0, 0)] = SampleTiles.StartingTile });
@@ -218,16 +209,16 @@ public class BoardViewTests
         Assert.Equal(2, highlights.Length);
         var preview = Assert.IsType<Grid>(highlights[0].Child);
         Assert.Equal((-96d, 0d), (Canvas.GetLeft(highlights[0]), Canvas.GetTop(highlights[0])));
-        var road = Assert.Single(preview.Children.OfType<Border>(), edge => edge.Background == Brushes.BurlyWood);
-        Assert.Equal(horizontal, road.HorizontalAlignment);
-        Assert.Equal(vertical, road.VerticalAlignment);
         Assert.Null(highlights[1].Child);
 
         RenderTargetBitmap image = RenderBoard(view);
-        Border field = preview.Children.OfType<Border>().First(edge => edge.Background == Brushes.DarkOliveGreen);
-        Color roadPixel = ReadPixel(image, EdgeCenter(road));
-        Color fieldPixel = ReadPixel(image, EdgeCenter(field));
-        Assert.True(roadPixel.R > fieldPixel.R);
+        Color roadPixel = ReadPixel(image, preview.TranslatePoint(EdgeSample(expectedSide, preview.ActualWidth), view));
+        Assert.InRange(roadPixel.R, 234, 245);
+        foreach (TileSide side in BoardGeometry.Sides.Where(side => side != expectedSide))
+        {
+            Color pixel = ReadPixel(image, preview.TranslatePoint(EdgeSample(side, preview.ActualWidth), view));
+            Assert.True(roadPixel.R > pixel.R + 25);
+        }
 
         view.PreviewPlacementAt(canvas.TranslatePoint(new Point(48, 144), view));
         Assert.Null(highlights[0].Child);
@@ -235,8 +226,6 @@ public class BoardViewTests
 
         view.PreviewPlacementAt(canvas.TranslatePoint(new Point(48, 48), view));
         Assert.Null(highlights[1].Child);
-
-        Point EdgeCenter(Border edge) => edge.TranslatePoint(new Point(edge.ActualWidth / 2, edge.ActualHeight / 2), view);
     });
 
     [Fact]
@@ -339,6 +328,118 @@ public class BoardViewTests
 
         Assert.Null(FindFeatureMarker(canvas, city).Child);
     });
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(90)]
+    [InlineData(180)]
+    [InlineData(270)]
+    public Task ArtworkEdgesMatchTheRotatedModel(int angle) => RunOnStaThread(() =>
+    {
+        TileDefinition[] samples =
+        [
+            SampleTiles.StartingTile, SampleTiles.StraightRoad, SampleTiles.RoadEnd, SampleTiles.CurvedRoad,
+            SampleTiles.Crossroads, SampleTiles.CityEnd, SampleTiles.CityEndWithPennant, SampleTiles.CityAcross,
+            SampleTiles.SplitCities, SampleTiles.RoadEndAtCity, SampleTiles.MonasteryWithRoad, SampleTiles.Monastery
+        ];
+        var view = new BoardView();
+        foreach (TileDefinition sample in samples)
+        {
+            TileDefinition tile = TileRotation.Rotate(sample, angle);
+            view.ShowTiles(new Dictionary<BoardPosition, TileDefinition> { [new(0, 0)] = tile });
+            Canvas canvas = ArrangeBoard(view);
+            RenderTargetBitmap image = RenderBoard(view);
+
+            foreach (TileSide side in BoardGeometry.Sides)
+            {
+                Color expected = tile.GetSide(side) switch
+                {
+                    TileTerrain.Road => Colors.Wheat,
+                    TileTerrain.City => Colors.BurlyWood,
+                    _ => Colors.DarkSeaGreen
+                };
+                Color actual = ReadPixel(image, canvas.TranslatePoint(EdgeSample(side), view));
+                Assert.True(expected == actual, $"{tile.Id}, {angle}°, {side}: expected {expected}, got {actual}");
+            }
+        }
+    });
+
+    [Fact]
+    public Task ConnectedRoadsAndCitiesMeetAtTileSeams() => RunOnStaThread(() =>
+    {
+        var board = new Dictionary<BoardPosition, TileDefinition>
+        {
+            [new(0, 0)] = SampleTiles.StartingTile,
+            [new(1, 0)] = TileRotation.Rotate(SampleTiles.CurvedRoad, 270),
+            [new(0, -1)] = TileRotation.Rotate(SampleTiles.CityEnd, 180)
+        };
+        BoardFeatureGraph graph = BoardFeatureGraph.Build(board);
+        Assert.True(graph.GetGroup(new BoardPosition(0, 0), "road").Contains(new(new(1, 0), "road")));
+        Assert.True(graph.GetGroup(new BoardPosition(0, 0), "city").Contains(new(new(0, -1), "city")));
+
+        var view = new BoardView();
+        view.ShowTiles(board);
+        Canvas canvas = ArrangeBoard(view);
+        RenderTargetBitmap image = RenderBoard(view);
+
+        Assert.Equal(Colors.Wheat, Pixel(95, 144));
+        Assert.Equal(Colors.Wheat, Pixel(96, 144));
+        Assert.Equal(Colors.Wheat, Pixel(132, 156));
+        Assert.Equal(Colors.BurlyWood, Pixel(48, 95));
+        Assert.Equal(Colors.BurlyWood, Pixel(48, 96));
+
+        Color Pixel(int x, int y) => ReadPixel(image, canvas.TranslatePoint(new Point(x, y), view));
+    });
+
+    [Fact]
+    public Task ArtworkKeepsUnconnectedRoadsAndCitiesApart() => RunOnStaThread(() =>
+    {
+        var view = new BoardView();
+        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition>
+        {
+            [new(0, 0)] = SampleTiles.Crossroads,
+            [new(1, 0)] = TileRotation.Rotate(SampleTiles.CityAcross, 90),
+            [new(2, 0)] = TileRotation.Rotate(SampleTiles.SplitCities, 90)
+        });
+        Canvas canvas = ArrangeBoard(view);
+        RenderTargetBitmap image = RenderBoard(view);
+
+        Assert.Equal(Colors.Wheat, Pixel(48, 32));
+        Assert.Equal(Colors.Moccasin, Pixel(48, 48));
+        Assert.Equal(Colors.BurlyWood, Pixel(144, 48));
+        Assert.Equal(Colors.DarkSeaGreen, Pixel(240, 48));
+
+        Color Pixel(int x, int y) => ReadPixel(image, canvas.TranslatePoint(new Point(x, y), view));
+    });
+
+    [Fact]
+    public Task ArtworkShowsTheRotatedPennantAndTheMonastery() => RunOnStaThread(() =>
+    {
+        var view = new BoardView();
+        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition>
+        {
+            [new(0, 0)] = SampleTiles.CityEnd,
+            [new(1, 0)] = TileRotation.Rotate(SampleTiles.CityEndWithPennant, 90),
+            [new(2, 0)] = TileRotation.Rotate(SampleTiles.MonasteryWithRoad, 180)
+        });
+        Canvas canvas = ArrangeBoard(view);
+        RenderTargetBitmap image = RenderBoard(view);
+
+        Assert.Equal(Colors.BurlyWood, Pixel(48, 18));
+        Assert.Equal(Colors.Goldenrod, Pixel(174, 48));
+        Assert.Equal(Colors.Wheat, Pixel(240, 32));
+        Assert.Equal(Colors.IndianRed, Pixel(235, 43));
+
+        Color Pixel(int x, int y) => ReadPixel(image, canvas.TranslatePoint(new Point(x, y), view));
+    });
+
+    private static Point EdgeSample(TileSide side, double size = 96) => side switch
+    {
+        TileSide.North => new Point(size / 2, 4),
+        TileSide.East => new Point(size - 4, size / 2),
+        TileSide.South => new Point(size / 2, size - 4),
+        _ => new Point(4, size / 2)
+    };
 
     private static Border FindFeatureMarker(Canvas canvas, FeatureSegmentRef segment)
     {
