@@ -12,7 +12,7 @@ namespace Carcassonne.Desktop;
 
 public partial class BoardView : UserControl
 {
-    private const double TileSize = 96;
+    private const double TileSize = TileArtwork.Size;
     private const double FeatureMarkerSize = 24;
     private readonly MatrixTransform boardTransform = new();
     private readonly Dictionary<BoardPosition, (TileDefinition Tile, Canvas Layer)> featureLayers = new();
@@ -94,8 +94,8 @@ public partial class BoardView : UserControl
                     marker.Child = CreateMeeple(color);
                 }
 
-                Canvas.SetLeft(marker, anchor.X * (TileSize - 2) - FeatureMarkerSize / 2);
-                Canvas.SetTop(marker, anchor.Y * (TileSize - 2) - FeatureMarkerSize / 2);
+                Canvas.SetLeft(marker, anchor.X * TileSize - FeatureMarkerSize / 2);
+                Canvas.SetTop(marker, anchor.Y * TileSize - FeatureMarkerSize / 2);
                 tileView.Layer.Children.Add(marker);
             }
         }
@@ -162,8 +162,7 @@ public partial class BoardView : UserControl
             return;
 
         ClearPreview();
-        Grid preview = CreateTile(cell, option.Tile);
-        preview.Margin = new Thickness(0);
+        Grid preview = CreateTile(cell, option.Tile, TileSize - 2);
         preview.Opacity = 0.7;
         option.Highlight.Child = preview;
         previewHighlight = option.Highlight;
@@ -301,47 +300,27 @@ public partial class BoardView : UserControl
         dragPoint = null;
     }
 
-    private static Grid CreateTile(BoardPosition position, TileDefinition tile)
+    private static Grid CreateTile(BoardPosition position, TileDefinition tile, double size = TileSize)
     {
         var tileView = new Grid
         {
-            Width = TileSize - 2,
-            Height = TileSize - 2,
-            Margin = new Thickness(1),
-            Background = Brushes.FloralWhite
+            Width = size,
+            Height = size
         };
 
-        tileView.Children.Add(CreateEdge(tile.GetSide(TileSide.North), HorizontalAlignment.Center, VerticalAlignment.Top));
-        tileView.Children.Add(CreateEdge(tile.GetSide(TileSide.East), HorizontalAlignment.Right, VerticalAlignment.Center));
-        tileView.Children.Add(CreateEdge(tile.GetSide(TileSide.South), HorizontalAlignment.Center, VerticalAlignment.Bottom));
-        tileView.Children.Add(CreateEdge(tile.GetSide(TileSide.West), HorizontalAlignment.Left, VerticalAlignment.Center));
+        tileView.Children.Add(new TileArtwork(tile) { IsHitTestVisible = false });
         tileView.Children.Add(new TextBlock
         {
             Text = $"({position.X}, {position.Y})",
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(4, 0, 0, 3),
+            Padding = new Thickness(2, 0, 2, 0),
+            Background = Brushes.FloralWhite,
             Foreground = Brushes.DarkSlateGray,
-            FontSize = 16
+            FontSize = 10
         });
 
         return tileView;
-    }
-
-    private static Border CreateEdge(TileTerrain terrain, HorizontalAlignment horizontal, VerticalAlignment vertical)
-    {
-        bool horizontalEdge = horizontal == HorizontalAlignment.Center;
-        return new Border
-        {
-            Width = horizontalEdge ? 44 : 8,
-            Height = horizontalEdge ? 8 : 44,
-            HorizontalAlignment = horizontal,
-            VerticalAlignment = vertical,
-            Background = terrain switch
-            {
-                TileTerrain.City => Brushes.IndianRed,
-                TileTerrain.Road => Brushes.BurlyWood,
-                _ => Brushes.DarkOliveGreen
-            }
-        };
     }
 }
