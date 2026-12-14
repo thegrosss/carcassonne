@@ -149,6 +149,27 @@ public sealed class GameState
     }
 
     /// <summary>
+    /// Убирает вытянутую плитку, которой некуда лечь, и берёт следующую: по правилам такую плитку
+    /// откладывают в коробку и тянут другую. Этап хода не меняется, поэтому игрок сразу выкладывает
+    /// новую плитку.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Сейчас не этап выкладывания плитки, колода пуста
+    /// или вытянутую плитку есть куда выложить.</exception>
+    public void DiscardTile()
+    {
+        EnsurePhase(TurnPhase.PlaceTile, "сбросить плитку");
+
+        TileDefinition tile = CurrentTile ??
+            throw new InvalidOperationException("В колоде не осталось плиток — сбрасывать нечего.");
+
+        // Сбрасывать можно только ту плитку, которой действительно некуда лечь.
+        if (TilePlacementValidator.FindLegalPlacements(Board, tile).Count > 0)
+            throw new InvalidOperationException("Эту плитку есть куда выложить — сбрасывать её нельзя.");
+
+        Deck.Draw();
+    }
+
+    /// <summary>
     /// Второе действие хода: ставит фигурку текущего игрока на участок выложенной в этом ходу
     /// плитки. Успешная установка переводит ход на этап <see cref="TurnPhase.PassTurn"/>.
     /// Если участок занят, плитка не эта — состояние не меняется и возвращается причина отказа.

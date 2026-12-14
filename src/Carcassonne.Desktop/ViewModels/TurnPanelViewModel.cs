@@ -1,4 +1,3 @@
-using System.Windows.Input;
 using Carcassonne.Core.Game;
 using Carcassonne.Core.Players;
 using Carcassonne.Core.Tiles;
@@ -9,6 +8,8 @@ namespace Carcassonne.Desktop.ViewModels;
 // Панель хода: кто ходит, какой шаг, счёт и запас фигурок.
 public class TurnPanelViewModel : ReactiveObject
 {
+    private const string NowhereToPlaceHint = "Плитку некуда положить — сбрось её";
+
     private readonly GameSnapshot _snapshot;
 
     public TurnPanelViewModel(IReadOnlyList<GameRosterEntry> players, GameSnapshot snapshot)
@@ -19,15 +20,11 @@ public class TurnPanelViewModel : ReactiveObject
         ActivePlayer = Rows[snapshot.CurrentPlayerIndex];
         PhaseNumber = (int)snapshot.Phase + 1;
         PhaseTitle = DescribePhase(snapshot.Phase);
-        PhaseHint = DescribeHint(snapshot.Phase);
+        PhaseHint = CanDiscardTile ? NowhereToPlaceHint : DescribeHint(snapshot.Phase);
         Steps = BuildSteps(PhaseNumber);
         FreeMeeples = ActivePlayer.MeeplesLeft;
         Tile = snapshot.CurrentTile ?? PlacedTile(snapshot);
         DeckCount = snapshot.DrawPile.Count;
-
-        PlaceMeeple = ReactiveCommand.Create(static () => { }, this.WhenAnyValue(panel => panel.CanPlaceMeeple));
-        SkipMeeple = ReactiveCommand.Create(static () => { }, this.WhenAnyValue(panel => panel.CanSkipMeeple));
-        EndTurn = ReactiveCommand.Create(static () => { }, this.WhenAnyValue(panel => panel.CanEndTurn));
     }
 
     public IReadOnlyList<PlayerScoreRow> Rows { get; }
@@ -50,12 +47,6 @@ public class TurnPanelViewModel : ReactiveObject
 
     public int DeckCount { get; }
 
-    public ICommand PlaceMeeple { get; }
-
-    public ICommand SkipMeeple { get; }
-
-    public ICommand EndTurn { get; }
-
     public bool CanPlaceMeeple =>
         _snapshot.Phase == TurnPhase.PlaceMeeple &&
         FreeMeeples > 0 &&
@@ -64,6 +55,11 @@ public class TurnPanelViewModel : ReactiveObject
     public bool CanSkipMeeple => _snapshot.Phase == TurnPhase.PlaceMeeple;
 
     public bool CanEndTurn => _snapshot.Phase == TurnPhase.PassTurn;
+
+    public bool CanDiscardTile =>
+        _snapshot.Phase == TurnPhase.PlaceTile &&
+        _snapshot.CurrentTile is not null &&
+        _snapshot.FindLegalPlacements().Count == 0;
 
     private static string DescribePhase(TurnPhase phase) => phase switch
     {
@@ -91,7 +87,6 @@ public class TurnPanelViewModel : ReactiveObject
         return steps.AsReadOnly();
     }
 
-    // На шаге фигурки плитка уже лежит на поле, поэтому берём её из клетки хода.
     private static TileDefinition? PlacedTile(GameSnapshot snapshot) =>
         snapshot.PlacedTilePosition is { } position && snapshot.Board.TryGetValue(position, out TileDefinition? tile)
             ? tile

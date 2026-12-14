@@ -42,7 +42,6 @@
                             <RowDefinition Height="26*" />
                             <RowDefinition Height="74*" />
                         </Grid.RowDefinitions>
-                        <!-- Пергамент плашки смещён влево и вверх от центра. -->
                         <Viewbox Grid.Row="1"
                                  Width="236"
                                  Margin="0,0,4,10"
@@ -90,14 +89,53 @@
                                            FontWeight="Bold"
                                            Foreground="#4A3620"
                                            TextAlignment="Center"
-                                           TextWrapping="Wrap" />
+                                           TextWrapping="Wrap">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasMessage}" Value="True">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                                 <TextBlock Text="{Binding Field.PlacementText}"
                                            FontFamily="Georgia"
                                            FontSize="13"
                                            Foreground="#4A3620"
                                            TextAlignment="Center"
                                            TextWrapping="Wrap"
-                                           Margin="0,2,0,0" />
+                                           Margin="0,2,0,0">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasMessage}" Value="True">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock Text="{Binding Message}"
+                                           FontSize="12"
+                                           Foreground="#8B2E2E"
+                                           TextAlignment="Center"
+                                           TextWrapping="Wrap"
+                                           Margin="0,2,0,0">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasMessage}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -248,23 +286,33 @@
                         </StackPanel>
                     </Border>
 
-                    <Button Content="Поставить плитку"
-                            Command="{Binding Field.PlaceTile}"
-                            Style="{StaticResource PlateButtonStyle}"
-                            Height="52"
-                            Margin="0,10,0,8" />
+                    <Button Height="52"
+                            Margin="0,10,0,8">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource PlateButtonStyle}">
+                                <Setter Property="Content" Value="Поставить плитку" />
+                                <Setter Property="Command" Value="{Binding Field.PlaceTile}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Panel.CanDiscardTile}" Value="True">
+                                        <Setter Property="Content" Value="Сбросить плитку" />
+                                        <Setter Property="Command" Value="{Binding DiscardTile}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
                     <Button Content="Поставить фигурку"
-                            Command="{Binding Panel.PlaceMeeple}"
+                            Command="{Binding PlaceMeeple}"
                             Style="{StaticResource PlateButtonStyle}"
                             Height="52"
                             Margin="0,0,0,8" />
                     <Button Content="Пропустить фигурку"
-                            Command="{Binding Panel.SkipMeeple}"
+                            Command="{Binding SkipMeeple}"
                             Style="{StaticResource PlateButtonStyle}"
                             Height="52"
                             Margin="0,0,0,8" />
                     <Button Content="Закончить ход"
-                            Command="{Binding Panel.EndTurn}"
+                            Command="{Binding EndTurn}"
                             Style="{StaticResource PlateButtonStyle}"
                             Height="52" />
                 </StackPanel>

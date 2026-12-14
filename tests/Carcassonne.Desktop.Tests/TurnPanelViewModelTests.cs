@@ -76,25 +76,6 @@ public class TurnPanelViewModelTests
     }
 
     [Fact]
-    public void CommandsFollowTheAvailableActions()
-    {
-        GameState state = StartDemo("Аня", "Боря");
-
-        TurnPanelViewModel firstStep = CreatePanel(state, "Аня", "Боря");
-        Assert.False(firstStep.PlaceMeeple.CanExecute(null));
-        Assert.False(firstStep.SkipMeeple.CanExecute(null));
-        Assert.False(firstStep.EndTurn.CanExecute(null));
-
-        PlaceFirstTile(state);
-
-        TurnPanelViewModel secondStep = CreatePanel(state, "Аня", "Боря");
-
-        Assert.True(secondStep.PlaceMeeple.CanExecute(null));
-        Assert.True(secondStep.SkipMeeple.CanExecute(null));
-        Assert.False(secondStep.EndTurn.CanExecute(null));
-    }
-
-    [Fact]
     public void MeepleSupplyDropsAfterPlacement()
     {
         GameState state = StartDemo("Аня", "Боря");
@@ -119,7 +100,6 @@ public class TurnPanelViewModelTests
         TurnPanelViewModel panel = CreatePanel(state, "Аня", "Боря");
 
         Assert.False(panel.CanPlaceMeeple);
-        Assert.False(panel.PlaceMeeple.CanExecute(null));
         Assert.True(panel.CanSkipMeeple);
         Assert.Equal(0, panel.Rows[0].MeeplesLeft);
     }
@@ -204,6 +184,31 @@ public class TurnPanelViewModelTests
         Assert.Equal(deck.Count, snapshot.DrawPile.Count);
         Assert.Equal(GameSetup.DemoTileCount, snapshot.PlacedTileCount + snapshot.DrawPile.Count);
         Assert.All(snapshot.Players, player => Assert.Equal(GameSetup.DemoMeepleSupply, player.MeepleSupply));
+    }
+
+    [Fact]
+    public void TileWithNowhereToGoCanBeDiscarded()
+    {
+        GameState state = GameState.Start(new GameSetup(
+            [new Player("Аня"), new Player("Боря")],
+            [SampleTiles.Crossroads, SampleTiles.StraightRoad],
+            SampleTiles.Monastery));
+
+        TurnPanelViewModel panel = CreatePanel(state, "Аня", "Боря");
+
+        Assert.True(panel.CanDiscardTile);
+        Assert.Equal("Плитку некуда положить — сбрось её", panel.PhaseHint);
+    }
+
+    [Fact]
+    public void UsualTileIsNotOfferedForDiscarding()
+    {
+        GameState state = StartDemo("Аня", "Боря");
+
+        TurnPanelViewModel panel = CreatePanel(state, "Аня", "Боря");
+
+        Assert.False(panel.CanDiscardTile);
+        Assert.Equal("Поверни плитку и выбери место", panel.PhaseHint);
     }
 
     private static GameState StartDemo(params string[] names) =>

@@ -23,6 +23,13 @@ public class GameSessionTests
     private static GameSession Session(params TileDefinition[] drawPile) =>
         new(new GameSetup([new Player("red"), new Player("blue")], drawPile));
 
+    // Стартовая плитка — монастырь, поэтому вытянутому перекрёстку некуда лечь.
+    private static GameSession StuckSession(params TileDefinition[] drawPile) =>
+        new(new GameSetup(
+            [new Player("red"), new Player("blue")],
+            drawPile,
+            SampleTiles.Monastery));
+
     // Наблюдаемые признаки состояния одной строкой: очередь, этап, колода, поле, фигурки и счёт.
     private static string Describe(GameState state) => string.Join(" | ",
         $"игрок={state.CurrentPlayer.Id}",
@@ -114,6 +121,63 @@ public class GameSessionTests
         string before = Describe(session.State);
 
         GameActionResult result = session.PlaceTile(new TilePlacement(new BoardPosition(0, 2), 0));
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains("колоде", result.Error!);
+        Assert.Equal(before, Describe(session.State));
+    }
+
+    [Fact]
+    public void DiscardTileTakesTheNextTile()
+    {
+        GameSession session = StuckSession(SampleTiles.Crossroads, SampleTiles.StraightRoad);
+
+        GameActionResult result = session.DiscardTile();
+
+        Assert.True(result.IsSuccess);
+        Assert.Same(session.State, result.State);
+        Assert.Equal(TurnPhase.PlaceTile, result.State.CurrentPhase);
+        Assert.Same(SampleTiles.StraightRoad, result.State.CurrentTile);
+        Assert.Equal(1, result.State.Deck.Count);
+        Assert.Single(result.State.Board);
+    }
+
+    [Fact]
+    public void DiscardTileWithAPlaceableTileIsRefused()
+    {
+        GameSession session = Session(SampleTiles.StraightRoad, SampleTiles.Monastery);
+        string before = Describe(session.State);
+
+        GameActionResult result = session.DiscardTile();
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains("есть куда выложить", result.Error!);
+        Assert.Equal(before, Describe(session.State));
+    }
+
+    [Fact]
+    public void DiscardTileOnTheWrongPhaseIsRefused()
+    {
+        GameSession session = Session(SampleTiles.StraightRoad, SampleTiles.Monastery);
+        Assert.True(session.PlaceTile(new TilePlacement(South, RoadToEast)).IsSuccess);
+        string before = Describe(session.State);
+
+        GameActionResult result = session.DiscardTile();
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains("этап", result.Error!);
+        Assert.Equal(before, Describe(session.State));
+    }
+
+    [Fact]
+    public void DiscardTileWithoutTilesInTheDeckIsRefused()
+    {
+        // В колоде только перекрёсток: после сброса выкладывать нечего.
+        GameSession session = StuckSession(SampleTiles.Crossroads);
+        Assert.True(session.DiscardTile().IsSuccess);
+        string before = Describe(session.State);
+
+        GameActionResult result = session.DiscardTile();
 
         Assert.False(result.IsSuccess);
         Assert.Contains("колоде", result.Error!);

@@ -1,5 +1,8 @@
+using System.Windows;
 using System.Windows.Controls;
 using Carcassonne.Core.Board;
+using Carcassonne.Core.Features;
+using Carcassonne.Core.Meeples;
 using Carcassonne.Core.Tiles;
 using Carcassonne.Desktop.ViewModels;
 
@@ -25,6 +28,7 @@ public partial class GameScreenView : UserControl
             field.Redraw -= ShowField;
 
         Board.CellSelected -= SelectCell;
+        Board.FeatureSelected -= SelectFeature;
 
         screen = DataContext as GameScreenViewModel;
         if (screen is null)
@@ -35,10 +39,10 @@ public partial class GameScreenView : UserControl
 
         screen.Refreshed += ShowScreen;
         Board.CellSelected += SelectCell;
+        Board.FeatureSelected += SelectFeature;
         ShowScreen();
     }
 
-    // После хода поле могло вырасти, поэтому держим вид на выложенной плитке.
     private void ShowScreen()
     {
         if (screen is null)
@@ -59,7 +63,6 @@ public partial class GameScreenView : UserControl
             Board.CenterOn(placed);
     }
 
-    // Поворот или выбор клетки: перерисовываем поле под текущий поворот.
     private void ShowField()
     {
         if (field is null)
@@ -69,6 +72,44 @@ public partial class GameScreenView : UserControl
         Board.ShowTiles(field.Tiles);
         Board.ShowPlacements(field.RotatedTile, field.Cells);
         ShowSelection();
+        ShowFigures();
+    }
+
+    // Маркеры участков: где можно поставить фигурку и где фигурки уже стоят.
+    private void ShowFigures()
+    {
+        if (field is null || screen is null)
+            return;
+
+        FieldViewModel current = field;
+        var anchors = new Dictionary<FeatureSegmentRef, Point>();
+        var perCell = new Dictionary<BoardPosition, IReadOnlyDictionary<FeatureSegmentRef, Point>>();
+
+        foreach (FeatureSegmentRef segment in current.AvailableSegments)
+            Add(segment);
+
+        foreach (MeeplePlacement meeple in current.Meeples)
+            Add(meeple.Segment);
+
+        Board.ShowFeatures(anchors, current.Meeples, screen.PlayerColors, current.SelectedSegment);
+
+        void Add(FeatureSegmentRef segment)
+        {
+            if (anchors.ContainsKey(segment))
+                return;
+
+            if (!perCell.TryGetValue(segment.Position, out IReadOnlyDictionary<FeatureSegmentRef, Point>? points))
+            {
+                if (!current.Tiles.TryGetValue(segment.Position, out TileDefinition? tile))
+                    return;
+
+                points = FeatureAnchors.For(segment.Position, tile);
+                perCell.Add(segment.Position, points);
+            }
+
+            if (points.TryGetValue(segment, out Point point))
+                anchors.Add(segment, point);
+        }
     }
 
     private void ShowTileOfTheTurn() =>
@@ -83,4 +124,6 @@ public partial class GameScreenView : UserControl
     }
 
     private void SelectCell(BoardPosition cell) => field?.Select(cell);
+
+    private void SelectFeature(FeatureSegmentRef segment) => field?.Select(segment);
 }

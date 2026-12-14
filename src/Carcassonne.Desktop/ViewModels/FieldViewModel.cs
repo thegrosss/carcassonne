@@ -1,12 +1,14 @@
 using System.Windows.Input;
 using Carcassonne.Core.Board;
+using Carcassonne.Core.Features;
 using Carcassonne.Core.Game;
+using Carcassonne.Core.Meeples;
 using Carcassonne.Core.Tiles;
 using ReactiveUI;
 
 namespace Carcassonne.Desktop.ViewModels;
 
-// Поле партии: плитки на столе, поворот плитки хода и клетки, куда она встаёт.
+// Поле партии: плитки на столе, поворот плитки хода, клетки под неё и участки под фигурку.
 public class FieldViewModel : ReactiveObject
 {
     private static readonly int[] Rotations = [0, 90, 180, 270];
@@ -15,6 +17,7 @@ public class FieldViewModel : ReactiveObject
     private readonly Action<TilePlacement> _placeTile;
     private readonly int _layouts;
     private BoardPosition? _selectedCell;
+    private FeatureSegmentRef? _selectedSegment;
     private int _rotation;
 
     public FieldViewModel(GameSnapshot snapshot, Action<TilePlacement> placeTile)
@@ -22,9 +25,9 @@ public class FieldViewModel : ReactiveObject
         _snapshot = snapshot;
         _placeTile = placeTile;
         Placements = snapshot.FindLegalPlacements();
+        AvailableSegments = snapshot.FindAvailableMeeplePlacements();
         _layouts = CountLayouts();
 
-        // Плитка сразу показывается в том повороте, в котором её есть куда положить.
         _rotation = FittingRotation();
 
         PlaceTile = ReactiveCommand.Create(PlaceSelected, this.WhenAnyValue(field => field.HasSelection));
@@ -49,6 +52,11 @@ public class FieldViewModel : ReactiveObject
     public IReadOnlyList<BoardPosition> Cells =>
         [.. Placements.Where(placement => placement.RotationDegrees == _rotation).Select(placement => placement.Position)];
 
+    // Участки выложенной плитки, на которые текущий игрок вправе поставить фигурку.
+    public IReadOnlyList<FeatureSegmentRef> AvailableSegments { get; }
+
+    public IReadOnlyList<MeeplePlacement> Meeples => _snapshot.Meeples;
+
     public BoardPosition? PlacedCell => _snapshot.PlacedTilePosition;
 
     public TilePlacement? Selected =>
@@ -56,12 +64,19 @@ public class FieldViewModel : ReactiveObject
 
     public bool HasSelection => _selectedCell is not null;
 
+    public FeatureSegmentRef? SelectedSegment => _selectedSegment;
+
+    public bool HasSelectedSegment => _selectedSegment is not null;
+
     public bool CanRotate => _layouts > 1;
 
     public string PlacementText => Selected switch
     {
         { } placement => $"Клетка ({placement.Position.X}, {placement.Position.Y}), поворот {placement.RotationDegrees}°",
+        null when HasSelectedSegment => $"Фигурка: {SegmentName(_selectedSegment!.Value)}",
+        null when AvailableSegments.Count > 0 => "Выбери участок на плите",
         null when _snapshot.PlacedTilePosition is { } placed => $"Плитка выложена: ({placed.X}, {placed.Y})",
+        null when _snapshot.CurrentTile is null && _snapshot.Phase == TurnPhase.PlaceTile => "Плитки закончились",
         null when Cells.Count == 0 => $"Поворот {_rotation}° — некуда поставить",
         null when CanRotate => $"Поворот {_rotation}° — выбери клетку",
         null when _snapshot.CurrentTile is not null => "Выбери клетку",
@@ -74,10 +89,18 @@ public class FieldViewModel : ReactiveObject
 
     public void Select(BoardPosition cell)
     {
+        bool hadSegment = _selectedSegment is not null;
+        _selectedSegment = null;
+
         if (!Cells.Contains(cell))
         {
             if (_selectedCell is null)
+            {
+                if (hadSegment)
+                    NotifySelection();
+
                 return;
+            }
 
             _selectedCell = null;
         }
@@ -89,6 +112,16 @@ public class FieldViewModel : ReactiveObject
         NotifySelection();
     }
 
+    // Выбирает участок под фигурку.
+    public void Select(FeatureSegmentRef segment)
+    {
+        if (!AvailableSegments.Contains(segment) || _selectedSegment == segment)
+            return;
+
+        _selectedSegment = segment;
+        NotifySelection();
+    }
+
     public void Rotate()
     {
         if (!CanRotate)
@@ -96,7 +129,6 @@ public class FieldViewModel : ReactiveObject
 
         _rotation = (_rotation + 90) % 360;
 
-        // Клетки сменились, поэтому прежний выбор мог перестать подходить.
         if (_selectedCell is BoardPosition cell && !Cells.Contains(cell))
             _selectedCell = null;
 
@@ -123,7 +155,7 @@ public class FieldViewModel : ReactiveObject
         return layouts.Count;
     }
 
-    // Подпись рисунка: по ней видно, разные ли два поворота.
+    // Подпись рисунка для сравнения двух поворотов.
     private static string LayoutSignature(TileDefinition tile)
     {
         var features = tile.Features
@@ -134,6 +166,17 @@ public class FieldViewModel : ReactiveObject
         return $"{tile.GetSide(TileSide.North)}|{tile.GetSide(TileSide.East)}|" +
             $"{tile.GetSide(TileSide.South)}|{tile.GetSide(TileSide.West)}::{string.Join(" ", features)}";
     }
+
+    // Участок называется так же, как его видит игрок на плите.
+    private string SegmentName(FeatureSegmentRef segment) =>
+        PlacedTile?.Features.FirstOrDefault(feature => feature.Id == segment.FeatureId)?.Type switch
+        {
+            TileFeatureType.Road => "дорога",
+            TileFeatureType.City => "город",
+            TileFeatureType.Field => "поле",
+            TileFeatureType.Monastery => "монастырь",
+            _ => "участок"
+        };
 
     private TileDefinition? PlacedTile =>
         _snapshot.PlacedTilePosition is { } cell && _snapshot.Board.TryGetValue(cell, out TileDefinition? tile)
@@ -150,6 +193,8 @@ public class FieldViewModel : ReactiveObject
     {
         this.RaisePropertyChanged(nameof(Selected));
         this.RaisePropertyChanged(nameof(HasSelection));
+        this.RaisePropertyChanged(nameof(SelectedSegment));
+        this.RaisePropertyChanged(nameof(HasSelectedSegment));
         this.RaisePropertyChanged(nameof(CanRotate));
         this.RaisePropertyChanged(nameof(RotatedTile));
         this.RaisePropertyChanged(nameof(Cells));

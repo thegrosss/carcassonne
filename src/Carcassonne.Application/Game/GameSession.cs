@@ -66,6 +66,31 @@ public sealed class GameSession
     }
 
     /// <summary>
+    /// Убирает вытянутую плитку, которой некуда лечь, и берёт следующую: по правилам такую плитку
+    /// откладывают, а ход продолжается с новой плиткой. Возвращает обновлённое состояние либо
+    /// причину отказа: не тот этап, пустая колода или у плитки есть куда лечь.
+    /// </summary>
+    public GameActionResult DiscardTile()
+    {
+        GameSnapshot snapshot = Snapshot();
+
+        if (snapshot.Phase != TurnPhase.PlaceTile)
+        {
+            return Refuse(
+                $"Сейчас нельзя сбросить плитку: идёт этап «{TurnPhaseDescription.Describe(snapshot.Phase)}».");
+        }
+
+        if (snapshot.CurrentTile is null)
+            return Refuse("В колоде не осталось плиток — сбрасывать нечего.");
+
+        if (snapshot.FindLegalPlacements().Count > 0)
+            return Refuse("Эту плитку есть куда выложить — сбрасывать её нельзя.");
+
+        State.DiscardTile();
+        return GameActionResult.Success(State);
+    }
+
+    /// <summary>
     /// Второе действие хода. Возвращает обновлённое состояние либо причину отказа: не тот этап,
     /// неизвестный участок, занятый объект или отсутствие свободных фигурок.
     /// </summary>

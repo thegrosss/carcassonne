@@ -2,6 +2,11 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using Carcassonne.Application.Game;
+using Carcassonne.Core.Features;
+using Carcassonne.Core.Game;
+using Carcassonne.Core.Players;
+using Carcassonne.Core.Tiles;
 using Carcassonne.Desktop.ViewModels;
 using Carcassonne.Desktop.Views;
 using Xunit;
@@ -185,7 +190,180 @@ public class ScreenNavigationTests
 
         Assert.True(buttons["Поставить плитку"].IsEnabled);
         Assert.Contains(texts, text => text.Text == screen.Field.PlacementText);
+
+        // Фигурку выбирают кликом по участку на плите, и только после постановки плитки.
+        screen.Field.PlaceTile.Execute(null);
+        Arrange(view);
+
+        Assert.False(buttons["Поставить фигурку"].IsEnabled);
+        Assert.True(buttons["Пропустить фигурку"].IsEnabled);
+        Assert.False(buttons["Закончить ход"].IsEnabled);
+        Assert.Contains(texts, text => text.Text == screen.Field.PlacementText);
+
+        screen.Field.Select(screen.Field.AvailableSegments[0]);
+        Arrange(view);
+
+        Assert.True(buttons["Поставить фигурку"].IsEnabled);
     });
+
+    [Fact]
+    public Task ClickingAFeatureMarkerOnTheBoardChoosesTheSegment() => RunOnStaThread(() =>
+    {
+        GameScreenViewModel screen = ScreenWithAPlacedTile();
+        var view = new GameScreenView { DataContext = screen };
+        Arrange(view);
+        BoardView board = Assert.Single(FindVisualChildren<BoardView>(view));
+
+        FeatureSegmentRef expected = screen.Field.AvailableSegments[0];
+        Border marker = Marker(board, expected);
+
+        board.SelectCellAt(marker.TranslatePoint(new Point(12, 12), board));
+        Arrange(view);
+
+        Assert.Equal(expected, screen.Field.SelectedSegment);
+        Assert.StartsWith("Фигурка: ", screen.Field.PlacementText);
+        Assert.Contains(FindVisualChildren<TextBlock>(view), text => text.Text == screen.Field.PlacementText);
+    });
+
+    [Fact]
+    public Task ChosenFeatureMarkerIsHighlighted() => RunOnStaThread(() =>
+    {
+        GameScreenViewModel screen = ScreenWithAPlacedTile();
+        var view = new GameScreenView { DataContext = screen };
+        Arrange(view);
+        BoardView board = Assert.Single(FindVisualChildren<BoardView>(view));
+
+        FeatureSegmentRef chosen = screen.Field.AvailableSegments[0];
+        Assert.Equal(1, Marker(board, chosen).BorderThickness.Left);
+
+        board.SelectCellAt(Marker(board, chosen).TranslatePoint(new Point(12, 12), board));
+        Arrange(view);
+
+        Border highlighted = Marker(board, chosen);
+        Assert.True(highlighted.BorderThickness.Left > 1);
+        Assert.NotEqual(Brushes.FloralWhite, highlighted.Background);
+        foreach (FeatureSegmentRef other in screen.Field.AvailableSegments.Skip(1))
+            Assert.Equal(1, Marker(board, other).BorderThickness.Left);
+    });
+
+    [Theory]
+    [InlineData("Поставить фигурку")]
+    [InlineData("Пропустить фигурку")]
+    public Task TurnCommandButtonsGoOutWithTheEndOfThePhase(string action) => RunOnStaThread(() =>
+    {
+        GameScreenViewModel screen = ScreenWithAPlacedTile();
+        var view = new GameScreenView { DataContext = screen };
+        Arrange(view);
+        BoardView board = Assert.Single(FindVisualChildren<BoardView>(view));
+        Border marker = Marker(board, screen.Field.AvailableSegments[0]);
+        board.SelectCellAt(marker.TranslatePoint(new Point(12, 12), board));
+        Arrange(view);
+
+        Press(view, action);
+        Arrange(view);
+
+        Assert.False(FindButton(view, action).IsEnabled);
+        Assert.True(FindButton(view, "Закончить ход").IsEnabled);
+
+        Press(view, "Закончить ход");
+        Arrange(view);
+
+        // Второй игрок начинает ход с начала.
+        Assert.False(FindButton(view, "Поставить фигурку").IsEnabled);
+        Assert.False(FindButton(view, "Пропустить фигурку").IsEnabled);
+        Assert.False(FindButton(view, "Закончить ход").IsEnabled);
+    });
+
+    [Fact]
+    public Task PlateButtonsThatCannotBePressedLookDimmed() => RunOnStaThread(() =>
+    {
+        var view = new GameScreenView { DataContext = Screen() };
+        Arrange(view);
+
+        Button live = FindVisualChildren<Button>(view).Single(button => Equals(button.Content, "Повернуть плитку"));
+        Button blocked = FindVisualChildren<Button>(view).Single(button => Equals(button.Content, "Закончить ход"));
+
+        Assert.True(live.IsEnabled);
+        Assert.False(blocked.IsEnabled);
+        Assert.Null(Veil(live).Background);
+        Assert.True(((SolidColorBrush)Veil(blocked).Background!).Color.A > 0xC0);
+    });
+
+    [Fact]
+    public Task ThePlateOfAnUnplaceableTileDiscardsIt() => RunOnStaThread(() =>
+    {
+        GameScreenViewModel screen = StuckScreen();
+        var view = new GameScreenView { DataContext = screen };
+        Arrange(view);
+
+        // В тупике живая только плашка сброса.
+        Assert.DoesNotContain(FindVisualChildren<Button>(view), button => Equals(button.Content, "Поставить плитку"));
+        Button discard = FindButton(view, "Сбросить плитку");
+        Assert.True(discard.IsEnabled);
+        Assert.False(FindButton(view, "Повернуть плитку").IsEnabled);
+        Assert.False(FindButton(view, "Закончить ход").IsEnabled);
+        Assert.Contains(FindVisualChildren<TextBlock>(view), text => text.Text == "Плитку некуда положить — сбрось её");
+        Assert.Equal(2, screen.Panel.DeckCount);
+
+        discard.Command.Execute(discard.CommandParameter);
+        Arrange(view);
+
+        // Перекрёсток убран, в руке пригодная плитка.
+        Assert.False(screen.Panel.CanDiscardTile);
+        Assert.Same(SampleTiles.StraightRoad, screen.Field.Tile);
+        Assert.Equal(1, screen.Panel.DeckCount);
+        Assert.False(FindButton(view, "Поставить плитку").IsEnabled);
+        Assert.DoesNotContain(FindVisualChildren<Button>(view), button => Equals(button.Content, "Сбросить плитку"));
+    });
+
+    private static Border Veil(Button button) =>
+        Assert.IsType<Border>(button.Template.FindName("Veil", button));
+
+    private static Border Marker(BoardView board, FeatureSegmentRef segment) =>
+        Assert.Single(FindVisualChildren<Border>(board), border => Equals(border.Tag, segment));
+
+    private static Button FindButton(GameScreenView view, string caption) =>
+        FindVisualChildren<Button>(view).Single(button => Equals(button.Content, caption));
+
+    private static void Press(GameScreenView view, string caption)
+    {
+        Button button = FindButton(view, caption);
+        Assert.True(button.IsEnabled, $"кнопка «{caption}» должна быть доступна");
+        button.Command.Execute(button.CommandParameter);
+    }
+
+    private static GameScreenViewModel Screen() => new(
+        [
+            new GameRosterEntry(1, "Аня", PlayerPalette.ByKey("red")),
+            new GameRosterEntry(2, "Боря", PlayerPalette.ByKey("blue"))
+        ],
+        DemoPosition.CreateSession(["Аня", "Боря"]),
+        () => { });
+
+    private static GameScreenViewModel ScreenWithAPlacedTile()
+    {
+        GameScreenViewModel screen = Screen();
+        screen.Field.Select(screen.Field.Cells[0]);
+        screen.Field.PlaceTile.Execute(null);
+        return screen;
+    }
+
+    // Стартовая плитка — монастырь: вытянутому перекрёстку некуда лечь.
+    private static GameScreenViewModel StuckScreen()
+    {
+        GameState state = GameState.Start(new GameSetup(
+            [new Player("Аня"), new Player("Боря")],
+            [SampleTiles.Crossroads, SampleTiles.StraightRoad],
+            SampleTiles.Monastery));
+
+        return new GameScreenViewModel(
+            [
+                new GameRosterEntry(1, "Аня", PlayerPalette.ByKey("red")),
+                new GameRosterEntry(2, "Боря", PlayerPalette.ByKey("blue"))
+            ],
+            new GameSession(state),
+            () => { });
+    }
 
     private static void Arrange(FrameworkElement element)
     {

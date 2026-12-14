@@ -1,5 +1,6 @@
 using Carcassonne.Application.Game;
 using Carcassonne.Core.Board;
+using Carcassonne.Core.Features;
 using Carcassonne.Core.Game;
 using Carcassonne.Core.Tiles;
 using Carcassonne.Desktop.ViewModels;
@@ -224,7 +225,70 @@ public class FieldViewModelTests
         Assert.Empty(screen.Field.Cells);
         Assert.Null(screen.Field.Selected);
         Assert.Same(session.Snapshot().Board[cell], screen.Field.RotatedTile);
-        Assert.Equal($"Плитка выложена: ({cell.X}, {cell.Y})", screen.Field.PlacementText);
+        Assert.Equal("Выбери участок на плите", screen.Field.PlacementText);
+    }
+
+    [Fact]
+    public void AfterThePlacementTheFieldOffersTheSegmentsForTheMeeple()
+    {
+        FieldViewModel field = FieldAfterPlacement(SampleTiles.CurvedRoad);
+
+        Assert.Equal(3, field.AvailableSegments.Count);
+        Assert.Empty(field.Cells);
+        Assert.Equal("Выбери участок на плите", field.PlacementText);
+    }
+
+    [Fact]
+    public void BeforeThePlacementThereIsNothingToPutAMeepleOn()
+    {
+        var field = CreateField(SampleTiles.CurvedRoad);
+
+        Assert.Empty(field.AvailableSegments);
+        Assert.Null(field.SelectedSegment);
+    }
+
+    [Fact]
+    public void ChoosingASegmentShowsWhereTheMeepleGoes()
+    {
+        FieldViewModel field = FieldAfterPlacement(SampleTiles.CurvedRoad);
+        FeatureSegmentRef road = field.AvailableSegments.Single(segment => segment.FeatureId == "road");
+
+        field.Select(road);
+
+        Assert.Equal(road, field.SelectedSegment);
+        Assert.True(field.HasSelectedSegment);
+        Assert.Equal("Фигурка: дорога", field.PlacementText);
+    }
+
+    [Fact]
+    public void SelectingACellDropsTheChosenSegment()
+    {
+        FieldViewModel field = FieldAfterPlacement(SampleTiles.CurvedRoad);
+        field.Select(field.AvailableSegments[0]);
+
+        field.Select(field.PlacedCell!.Value);
+
+        Assert.Null(field.SelectedSegment);
+        Assert.False(field.HasSelectedSegment);
+    }
+
+    [Fact]
+    public void SegmentsThatCannotTakeAMeepleAreNotSelectable()
+    {
+        FieldViewModel field = FieldAfterPlacement(SampleTiles.CurvedRoad);
+
+        field.Select(new FeatureSegmentRef(new BoardPosition(0, 0), "city"));
+
+        Assert.Null(field.SelectedSegment);
+        Assert.Equal("Выбери участок на плите", field.PlacementText);
+    }
+
+    private static FieldViewModel FieldAfterPlacement(params TileDefinition[] drawPile)
+    {
+        var screen = CreateScreen(out _, drawPile);
+        screen.Field.Select(screen.Field.Cells[0]);
+        screen.Field.PlaceTile.Execute(null);
+        return screen.Field;
     }
 
     private static FieldViewModel CreateField() =>

@@ -66,7 +66,8 @@ public partial class BoardView : UserControl
     public void ShowFeatures(
         IReadOnlyDictionary<FeatureSegmentRef, Point> featureAnchors,
         IReadOnlyList<MeeplePlacement> meeples,
-        IReadOnlyDictionary<string, Brush> playerColors)
+        IReadOnlyDictionary<string, Brush> playerColors,
+        FeatureSegmentRef? selected = null)
     {
         var playersBySegment = meeples.ToDictionary(meeple => meeple.Segment, meeple => meeple.PlayerId);
 
@@ -79,13 +80,14 @@ public partial class BoardView : UserControl
                 if (!featureAnchors.TryGetValue(segment, out Point anchor))
                     continue;
 
+                bool chosen = segment == selected;
                 var marker = new Border
                 {
                     Width = FeatureMarkerSize,
                     Height = FeatureMarkerSize,
-                    Background = Brushes.FloralWhite,
-                    BorderBrush = Brushes.SlateGray,
-                    BorderThickness = new Thickness(1),
+                    Background = chosen ? Brushes.Gold : Brushes.FloralWhite,
+                    BorderBrush = chosen ? Brushes.SaddleBrown : Brushes.SlateGray,
+                    BorderThickness = new Thickness(chosen ? 3 : 1),
                     CornerRadius = new CornerRadius(FeatureMarkerSize / 2),
                     Cursor = Cursors.Hand,
                     Tag = segment,

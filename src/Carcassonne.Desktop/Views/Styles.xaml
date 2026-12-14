@@ -168,8 +168,9 @@
                             <Setter TargetName="Veil" Property="Background" Value="#33000000" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter TargetName="Veil" Property="Background" Value="#96F3E8D2" />
-                            <Setter Property="Foreground" Value="#A08B6E" />
+                            <Setter TargetName="Veil" Property="Background" Value="#D9CFCBC4" />
+                            <Setter Property="Foreground" Value="#9A8C76" />
+                            <Setter Property="Cursor" Value="Arrow" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
