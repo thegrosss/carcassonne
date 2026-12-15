@@ -35,6 +35,15 @@ public sealed class TileDefinition
             }
         }
 
+        foreach (TileFeature field in features)
+        {
+            foreach (string cityId in field.AdjacentCityIds)
+            {
+                if (!features.Any(city => city.Id == cityId && city.Type == TileFeatureType.City))
+                    throw new ArgumentException($"У поля '{field.Id}' указан неизвестный город '{cityId}'.", nameof(features));
+            }
+        }
+
         Id = id;
         sides = [north, east, south, west];
         Features = Array.AsReadOnly(features.ToArray());
@@ -65,7 +74,7 @@ public sealed class TileDefinition
                 rotatedExits[j] = new FeatureExit(RotateSideClockwise(exit.Side), exit.Slot);
             }
 
-            rotatedFeatures[i] = new TileFeature(feature.Id, feature.Type, feature.HasPennant, rotatedExits);
+            rotatedFeatures[i] = feature.WithExits(rotatedExits);
         }
 
         return new TileDefinition(

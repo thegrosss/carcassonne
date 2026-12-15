@@ -3,7 +3,7 @@ namespace Carcassonne.Core.Tiles;
 public static class SampleTiles
 {
     // Стартовая плитка базовой игры (обозначение CRFR): город занимает всю северную сторону,
-    // прямая дорога проходит с запада на восток параллельно городу, поле остаётся на юге.
+    // прямая дорога разделяет поле у городских стен и южное поле.
     // Она выкладывается в центр поля до начала партии, поэтому в колоду не входит.
     public static TileDefinition StartingTile { get; } = new(
         "sample-starting-tile",
@@ -11,7 +11,12 @@ public static class SampleTiles
         new TileFeature("city", TileFeatureType.City, new FeatureExit(TileSide.North)),
         new TileFeature("road", TileFeatureType.Road,
             new FeatureExit(TileSide.West), new FeatureExit(TileSide.East)),
+        TileFeature.Field("north-field", ["city"],
+            new FeatureExit(TileSide.East, EdgeSlot.BeforeCenter),
+            new FeatureExit(TileSide.West, EdgeSlot.AfterCenter)),
         new TileFeature("field", TileFeatureType.Field,
+            new FeatureExit(TileSide.East, EdgeSlot.AfterCenter),
+            new FeatureExit(TileSide.West, EdgeSlot.BeforeCenter),
             new FeatureExit(TileSide.South, EdgeSlot.BeforeCenter),
             new FeatureExit(TileSide.South, EdgeSlot.AfterCenter)));
 
@@ -89,7 +94,7 @@ public static class SampleTiles
         "sample-city-end",
         TileTerrain.City, TileTerrain.Field, TileTerrain.Field, TileTerrain.Field,
         new TileFeature("city", TileFeatureType.City, new FeatureExit(TileSide.North)),
-        new TileFeature("field", TileFeatureType.Field,
+        TileFeature.Field("field", ["city"],
             new FeatureExit(TileSide.East, EdgeSlot.BeforeCenter),
             new FeatureExit(TileSide.East, EdgeSlot.AfterCenter),
             new FeatureExit(TileSide.South, EdgeSlot.BeforeCenter),
@@ -102,7 +107,7 @@ public static class SampleTiles
         "sample-city-end-with-pennant",
         TileTerrain.City, TileTerrain.Field, TileTerrain.Field, TileTerrain.Field,
         new TileFeature("city", TileFeatureType.City, true, new FeatureExit(TileSide.North)),
-        new TileFeature("field", TileFeatureType.Field,
+        TileFeature.Field("field", ["city"],
             new FeatureExit(TileSide.East, EdgeSlot.BeforeCenter),
             new FeatureExit(TileSide.East, EdgeSlot.AfterCenter),
             new FeatureExit(TileSide.South, EdgeSlot.BeforeCenter),
@@ -116,23 +121,19 @@ public static class SampleTiles
         TileTerrain.City, TileTerrain.Field, TileTerrain.City, TileTerrain.Field,
         new TileFeature("city", TileFeatureType.City,
             new FeatureExit(TileSide.North), new FeatureExit(TileSide.South)),
-        new TileFeature("west-field", TileFeatureType.Field,
-            new FeatureExit(TileSide.North, EdgeSlot.BeforeCenter),
+        TileFeature.Field("west-field", ["city"],
             new FeatureExit(TileSide.West, EdgeSlot.BeforeCenter),
-            new FeatureExit(TileSide.West, EdgeSlot.AfterCenter),
-            new FeatureExit(TileSide.South, EdgeSlot.AfterCenter)),
-        new TileFeature("east-field", TileFeatureType.Field,
-            new FeatureExit(TileSide.North, EdgeSlot.AfterCenter),
+            new FeatureExit(TileSide.West, EdgeSlot.AfterCenter)),
+        TileFeature.Field("east-field", ["city"],
             new FeatureExit(TileSide.East, EdgeSlot.BeforeCenter),
-            new FeatureExit(TileSide.East, EdgeSlot.AfterCenter),
-            new FeatureExit(TileSide.South, EdgeSlot.BeforeCenter)));
+            new FeatureExit(TileSide.East, EdgeSlot.AfterCenter)));
 
     public static TileDefinition SplitCities { get; } = new(
         "sample-split-cities",
         TileTerrain.City, TileTerrain.Field, TileTerrain.City, TileTerrain.Field,
         new TileFeature("north-city", TileFeatureType.City, new FeatureExit(TileSide.North)),
         new TileFeature("south-city", TileFeatureType.City, new FeatureExit(TileSide.South)),
-        new TileFeature("field", TileFeatureType.Field,
+        TileFeature.Field("field", ["north-city", "south-city"],
             new FeatureExit(TileSide.East, EdgeSlot.BeforeCenter),
             new FeatureExit(TileSide.East, EdgeSlot.AfterCenter),
             new FeatureExit(TileSide.West, EdgeSlot.BeforeCenter),
@@ -145,11 +146,11 @@ public static class SampleTiles
         TileTerrain.Road, TileTerrain.Field, TileTerrain.City, TileTerrain.Field,
         new TileFeature("road", TileFeatureType.Road, new FeatureExit(TileSide.North)),
         new TileFeature("city", TileFeatureType.City, new FeatureExit(TileSide.South)),
-        new TileFeature("west-field", TileFeatureType.Field,
+        TileFeature.Field("west-field", ["city"],
             new FeatureExit(TileSide.North, EdgeSlot.BeforeCenter),
             new FeatureExit(TileSide.West, EdgeSlot.BeforeCenter),
             new FeatureExit(TileSide.West, EdgeSlot.AfterCenter)),
-        new TileFeature("east-field", TileFeatureType.Field,
+        TileFeature.Field("east-field", ["city"],
             new FeatureExit(TileSide.North, EdgeSlot.AfterCenter),
             new FeatureExit(TileSide.East, EdgeSlot.BeforeCenter),
             new FeatureExit(TileSide.East, EdgeSlot.AfterCenter)));

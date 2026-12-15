@@ -287,6 +287,27 @@ public class EndOfTurnScoringTests
         Assert.Empty(state.LastScoringResults);
     }
 
+    [Theory]
+    [InlineData("west-field", 3)]
+    [InlineData("east-field", 0)]
+    public void FarmerScoresOnlyOnTheCitySideOfTheStartingRoad(string fieldId, int expectedPoints)
+    {
+        GameState state = Game(SampleTiles.StraightRoad, SampleTiles.CityEnd, SampleTiles.Monastery);
+        Assert.True(state.PlaceTile(new TilePlacement(East, 90)).IsAllowed);
+        var segment = new FeatureSegmentRef(East, fieldId);
+        Assert.True(state.PlaceMeeple(segment).IsAllowed);
+        state.PassTurn();
+
+        Play(state, new TilePlacement(North, 180));
+        Assert.Equal(0, state.GetScore("red"));
+        Assert.Equal(segment, Assert.Single(state.Meeples).Segment);
+
+        Play(state, new TilePlacement(South, 0));
+        Assert.Equal(TurnPhase.Finished, state.CurrentPhase);
+        Assert.Equal(expectedPoints, state.GetScore("red"));
+        Assert.Equal(segment, Assert.Single(state.Meeples).Segment);
+    }
+
     [Fact]
     public void ScoresAccumulateOverTheTurns()
     {

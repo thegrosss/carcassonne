@@ -32,6 +32,11 @@ public static class FeatureAnchors
         if (feature.Exits.Count == 0)
             return new Point(0.5, 0.5);
 
+        // В узкой полосе между дорогой и городом у края больше места для фигурки.
+        if (feature.AdjacentCityIds.Count > 0 && feature.Exits.Count == 2 &&
+            BoardGeometry.Opposite(feature.Exits[0].Side) == feature.Exits[1].Side)
+            return Edge(feature.Exits[0], Margin);
+
         double x = 0;
         double y = 0;
         foreach (FeatureExit exit in feature.Exits)
@@ -45,7 +50,7 @@ public static class FeatureAnchors
     }
 
     // Середина стороны, сдвинутая внутрь плитки; слот задаёт положение вдоль стороны.
-    private static Point Edge(FeatureExit exit)
+    private static Point Edge(FeatureExit exit, double inset = Inset)
     {
         double along = exit.Slot switch
         {
@@ -56,10 +61,10 @@ public static class FeatureAnchors
 
         return exit.Side switch
         {
-            TileSide.North => new Point(along, Inset),
-            TileSide.East => new Point(1 - Inset, along),
-            TileSide.South => new Point(1 - along, 1 - Inset),
-            _ => new Point(Inset, 1 - along)
+            TileSide.North => new Point(along, inset),
+            TileSide.East => new Point(1 - inset, along),
+            TileSide.South => new Point(1 - along, 1 - inset),
+            _ => new Point(inset, 1 - along)
         };
     }
 

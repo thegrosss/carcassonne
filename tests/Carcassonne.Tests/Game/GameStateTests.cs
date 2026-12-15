@@ -74,16 +74,17 @@ public class GameStateTests
     }
 
     [Fact]
-    public void TheStartingTileFeaturesFormThreeSeparateObjects()
+    public void TheStartingRoadSeparatesTheTwoFields()
     {
         GameState state = StartedGame();
 
         BoardFeatureGraph graph = BoardFeatureGraph.Build(state.Board);
 
-        Assert.Equal(3, graph.GetAllGroups().Count);
+        Assert.Equal(4, graph.GetAllGroups().Count);
         Assert.Single(graph.GetGroups(TileFeatureType.City));
         Assert.Single(graph.GetGroups(TileFeatureType.Road));
-        Assert.Single(graph.GetGroups(TileFeatureType.Field));
+        Assert.Equal(2, graph.GetGroups(TileFeatureType.Field).Count);
+        Assert.NotSame(graph.GetGroup(state.StartPosition, "field"), graph.GetGroup(state.StartPosition, "north-field"));
     }
 
     [Fact]
@@ -105,7 +106,10 @@ public class GameStateTests
 
         FeatureGroup field = graph.GetGroup(centre, "field");
         Assert.False(field.IsComplete);
-        Assert.All(field.OpenExits, exit => Assert.Equal(TileSide.South, exit.Exit.Side));
+        Assert.Equal(4, field.OpenExits.Count);
+        Assert.Contains(field.OpenExits, exit => exit.Exit == new FeatureExit(TileSide.East, EdgeSlot.AfterCenter));
+        Assert.Contains(field.OpenExits, exit => exit.Exit == new FeatureExit(TileSide.West, EdgeSlot.BeforeCenter));
+        Assert.Equal(2, field.OpenExits.Count(exit => exit.Exit.Side == TileSide.South));
 
         // Незавершённые объекты очков не приносят — так же, как в готовом подсчёте (задачи 2.3–2.4).
         Assert.False(RoadScoring.Score(graph, new FeatureSegmentRef(centre, "road"), []).IsCompleted);

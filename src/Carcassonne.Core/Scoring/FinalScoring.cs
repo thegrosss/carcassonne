@@ -27,8 +27,28 @@ public static class FinalScoring
                 case TileFeatureType.Monastery:
                     results.Add(MonasteryScoring.ScoreAtEndOfGame(graph, feature.Key, meeples));
                     break;
+                case TileFeatureType.Field:
+                    int cities = CountCompletedCities(graph, feature);
+                    var fieldScores = FeatureScoring.DetermineScorers(group, 3 * cities);
+                    results.Add(new FieldScoreResult(feature, cities, fieldScores));
+                    break;
             }
         }
         return results;
+    }
+
+    private static int CountCompletedCities(BoardFeatureGraph graph, FeatureGroup field)
+    {
+        var cities = new HashSet<FeatureSegmentRef>();
+        foreach (var segment in field.Segments)
+        {
+            foreach (string cityId in graph.GetFeature(segment).AdjacentCityIds)
+            {
+                var city = graph.GetGroup(segment.Position, cityId);
+                if (city.IsComplete)
+                    cities.Add(city.Key);
+            }
+        }
+        return cities.Count;
     }
 }

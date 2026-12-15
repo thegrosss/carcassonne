@@ -61,6 +61,16 @@ public class TileDefinitionTests
     }
 
     [Fact]
+    public void FieldsCanReferOnlyToCitiesOnTheSameTile()
+    {
+        var field = TileFeature.Field("pasture", ["road"]);
+        var road = new TileFeature("road", TileFeatureType.Road, new FeatureExit(TileSide.North));
+        Assert.Throws<ArgumentException>(() => new TileDefinition(
+            "test-tile", TileTerrain.Road, TileTerrain.Field, TileTerrain.Field, TileTerrain.Field,
+            field, road));
+    }
+
+    [Fact]
     public void ClockwiseRotationMovesRoadSideAndExitTogether()
     {
         TileDefinition original = SampleTiles.RoadEnd;

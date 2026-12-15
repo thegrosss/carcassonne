@@ -14,6 +14,7 @@ public sealed class TileFeature
     public string Id { get; }
     public TileFeatureType Type { get; }
     public IReadOnlyList<FeatureExit> Exits { get; }
+    public IReadOnlyList<string> AdjacentCityIds { get; private init; } = [];
 
     // Герб (щит) приносит городу дополнительные очки; у других участков его не бывает.
     public bool HasPennant { get; }
@@ -36,4 +37,10 @@ public sealed class TileFeature
         HasPennant = hasPennant;
         Exits = Array.AsReadOnly(exits.ToArray());
     }
+
+    public static TileFeature Field(string id, string[] adjacentCityIds, params FeatureExit[] exits) =>
+        new(id, TileFeatureType.Field, exits) { AdjacentCityIds = Array.AsReadOnly(adjacentCityIds.ToArray()) };
+
+    internal TileFeature WithExits(FeatureExit[] exits) =>
+        new(Id, Type, HasPennant, exits) { AdjacentCityIds = AdjacentCityIds };
 }
