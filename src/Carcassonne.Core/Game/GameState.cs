@@ -36,6 +36,8 @@ public sealed class GameState
         StartTile = startTile;
         StartPosition = startPosition;
         Deck = deck;
+        if (deck.IsEmpty)
+            currentPhase = TurnPhase.Finished;
 
         // Стартовая плитка кладётся на поле до начала партии (правила, п. 2).
         board = new Dictionary<BoardPosition, TileDefinition> { [startPosition] = startTile };
@@ -108,8 +110,7 @@ public sealed class GameState
     // Очки игроков: идентификатор игрока → накопленные очки.
     public IReadOnlyDictionary<string, int> Scores { get; }
 
-    // Итоги подсчёта очков за объекты, завершённые в последнем завершённом ходу:
-    // кто сколько получил и какие фигурки вернулись владельцам. Пусто, если ничего не завершилось.
+    // В последнем ходу сюда входят и итоговые начисления.
     public IReadOnlyList<FeatureScoreResult> LastScoringResults { get; private set; } = [];
 
     public int GetScore(string playerId)
@@ -150,8 +151,7 @@ public sealed class GameState
 
     /// <summary>
     /// Убирает вытянутую плитку, которой некуда лечь, и берёт следующую: по правилам такую плитку
-    /// откладывают в коробку и тянут другую. Этап хода не меняется, поэтому игрок сразу выкладывает
-    /// новую плитку.
+    /// откладывают в коробку и тянут другую. Сброс последней плитки завершает партию.
     /// </summary>
     /// <exception cref="InvalidOperationException">Сейчас не этап выкладывания плитки, колода пуста
     /// или вытянутую плитку есть куда выложить.</exception>
@@ -167,6 +167,8 @@ public sealed class GameState
             throw new InvalidOperationException("Эту плитку есть куда выложить — сбрасывать её нельзя.");
 
         Deck.Draw();
+        if (Deck.IsEmpty)
+            FinishGame([]);
     }
 
     /// <summary>
@@ -216,11 +218,29 @@ public sealed class GameState
     {
         EnsurePhase(TurnPhase.PassTurn, "передать ход");
 
-        LastScoringResults = ScoreCompletedFeatures();
-
-        currentPlayerIndex = (currentPlayerIndex + 1) % Players.Count;
+        var completed = ScoreCompletedFeatures();
         placedTilePosition = null;
+        if (Deck.IsEmpty)
+        {
+            FinishGame(completed);
+            return;
+        }
+
+        LastScoringResults = completed;
+        currentPlayerIndex = (currentPlayerIndex + 1) % Players.Count;
         currentPhase = TurnPhase.PlaceTile;
+    }
+
+    private void FinishGame(IReadOnlyList<FeatureScoreResult> completed)
+    {
+        var graph = BoardFeatureGraph.Build(Board);
+        var finalScores = FinalScoring.Collect(graph, Meeples);
+        foreach (var result in finalScores)
+            ApplyScoring(result);
+
+        meeples.RemoveAll(meeple => graph.GetGroup(meeple.Segment).Type != TileFeatureType.Field);
+        LastScoringResults = [.. completed, .. finalScores];
+        currentPhase = TurnPhase.Finished;
     }
 
     // Очки за объекты, завершённые плиткой этого хода: счёт обновляется, фигурки возвращаются.

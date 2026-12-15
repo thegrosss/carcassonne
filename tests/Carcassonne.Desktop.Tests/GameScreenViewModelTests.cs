@@ -178,6 +178,8 @@ public class GameScreenViewModelTests
         screen.EndTurn.Execute(null);
 
         Assert.Equal("Плитки закончились", screen.Field.PlacementText);
+        Assert.True(screen.Panel.IsFinished);
+        Assert.Equal("Ничья: Аня, Боря", screen.Panel.ResultText);
         Assert.Empty(screen.Field.Cells);
         Assert.False(screen.Field.PlaceTile.CanExecute(null));
         Assert.False(screen.EndTurn.CanExecute(null));

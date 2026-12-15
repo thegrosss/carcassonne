@@ -371,8 +371,8 @@ public class TurnPhaseTests
         Assert.Equal(5, state.PlacedTileCount);
         Assert.True(state.Deck.IsEmpty);
 
-        // После четырёх ходов трёх игроков ход снова у Blue.
-        Assert.Equal("blue", state.CurrentPlayer.Id);
+        Assert.Equal(TurnPhase.Finished, state.CurrentPhase);
+        Assert.Equal("red", state.CurrentPlayer.Id);
     }
 
     [Fact]
@@ -403,7 +403,7 @@ public class TurnPhaseTests
         state.SkipMeeple();
         state.PassTurn();
 
-        Assert.Equal(TurnPhase.PlaceTile, state.CurrentPhase);
+        Assert.Equal(TurnPhase.Finished, state.CurrentPhase);
         Assert.Null(state.CurrentTile);
         Assert.Throws<InvalidOperationException>(() =>
             state.PlaceTile(new TilePlacement(new BoardPosition(0, 2), 0)));

@@ -213,9 +213,9 @@ public class TurnPassingTests
             PlayTurnWithoutMeeple(state, placements[turn]);
         }
 
-        // Шестой ход достался Blue: после Black очередь снова идёт с начала списка.
-        Assert.Equal("blue", state.CurrentPlayer.Id);
-        Assert.Equal(1, state.CurrentPlayerIndex);
+        Assert.Equal(TurnPhase.Finished, state.CurrentPhase);
+        Assert.Equal("red", state.CurrentPlayer.Id);
+        Assert.Equal(0, state.CurrentPlayerIndex);
         Assert.Equal(7, state.PlacedTileCount);
         Assert.True(state.Deck.IsEmpty);
     }

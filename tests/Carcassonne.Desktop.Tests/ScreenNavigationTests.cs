@@ -3,6 +3,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Carcassonne.Application.Game;
+using Carcassonne.Core.Board;
 using Carcassonne.Core.Features;
 using Carcassonne.Core.Game;
 using Carcassonne.Core.Players;
@@ -156,11 +157,14 @@ public class ScreenNavigationTests
         var view = new GameScreenView { DataContext = screen };
         Arrange(view);
 
-        ItemsControl rows = FindVisualChildren<ItemsControl>(view)
+        var turnArea = (Grid)view.FindName("TurnArea");
+        Assert.Equal(Visibility.Visible, turnArea.Visibility);
+        Assert.Equal(Visibility.Collapsed, ((Border)view.FindName("ResultsArea")).Visibility);
+        ItemsControl rows = FindVisualChildren<ItemsControl>(turnArea)
             .Single(control => ReferenceEquals(control.ItemsSource, screen.Panel.Rows));
         ItemsControl steps = FindVisualChildren<ItemsControl>(view)
             .Single(control => ReferenceEquals(control.ItemsSource, screen.Panel.Steps));
-        var buttons = FindVisualChildren<Button>(view)
+        var buttons = FindVisualChildren<Button>(turnArea)
             .ToDictionary(button => button.Content as string ?? string.Empty);
         var texts = FindVisualChildren<TextBlock>(view).ToArray();
         var tileHost = (ContentControl)view.FindName("TileHost")!;
@@ -204,6 +208,44 @@ public class ScreenNavigationTests
         Arrange(view);
 
         Assert.True(buttons["Поставить фигурку"].IsEnabled);
+    });
+
+    [Fact]
+    public Task LastTurnShowsTheWinnerAndFinalStandings() => RunOnStaThread(() =>
+    {
+        var players = new[]
+        {
+            new GameRosterEntry(1, "Аня", PlayerPalette.ByKey("red")),
+            new GameRosterEntry(2, "Боря", PlayerPalette.ByKey("blue"))
+        };
+        var session = new GameSession(GameSetup.CreateDemo(
+            ["Аня", "Боря"], [SampleTiles.Monastery, SampleTiles.Monastery]));
+        var navigator = new RecordingNavigator();
+        var screen = new GameScreenViewModel(players, session, navigator.ShowMainMenu);
+        var view = new GameScreenView { DataContext = screen };
+        Arrange(view);
+
+        screen.Field.Select(new BoardPosition(0, 1));
+        screen.Field.PlaceTile.Execute(null);
+        screen.SkipMeeple.Execute(null);
+        screen.EndTurn.Execute(null);
+        screen.Field.Select(new BoardPosition(1, 1));
+        screen.Field.PlaceTile.Execute(null);
+        screen.Field.Select(screen.Field.AvailableSegments.Single(segment => segment.FeatureId == "monastery"));
+        screen.PlaceMeeple.Execute(null);
+        screen.EndTurn.Execute(null);
+        Arrange(view);
+
+        var results = (Border)view.FindName("ResultsArea");
+        Assert.Equal(Visibility.Visible, results.Visibility);
+        Assert.Equal(Visibility.Collapsed, ((Grid)view.FindName("TurnArea")).Visibility);
+        Assert.Contains(FindVisualChildren<TextBlock>(results), text => text.Text == "Победитель: Боря");
+        var table = Assert.Single(FindVisualChildren<ItemsControl>(results));
+        var rows = table.Items.Cast<PlayerScoreRow>().ToArray();
+        Assert.Equal(new[] { "Боря", "Аня" }, rows.Select(row => row.Name));
+        Assert.Equal(new[] { 3, 0 }, rows.Select(row => row.Score));
+        Assert.Single(FindVisualChildren<Button>(results)).Command.Execute(null);
+        Assert.Equal(new[] { "ShowMainMenu" }, navigator.Calls);
     });
 
     [Fact]

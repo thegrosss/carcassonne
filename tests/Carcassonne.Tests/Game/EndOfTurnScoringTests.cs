@@ -213,6 +213,34 @@ public class EndOfTurnScoringTests
     }
 
     [Fact]
+    public void FinalRoadAndCityScoresCanGiveTwoPlayersFirstPlace()
+    {
+        var state = GameState.Start(new GameSetup(
+            [new Player("red"), new Player("blue"), new Player("green")],
+            [SampleTiles.CityEndWithPennant, SampleTiles.RoadEnd]));
+
+        Assert.True(state.PlaceTile(new TilePlacement(South, 180)).IsAllowed);
+        Assert.True(state.PlaceMeeple(new FeatureSegmentRef(South, "city")).IsAllowed);
+        state.PassTurn();
+        Assert.Equal(0, state.GetScore("red"));
+
+        Assert.True(state.PlaceTile(new TilePlacement(West, RoadToEast)).IsAllowed);
+        Assert.True(state.PlaceMeeple(new FeatureSegmentRef(West, "road")).IsAllowed);
+        Assert.Empty(state.CaptureSnapshot().Winners);
+        state.PassTurn();
+
+        Assert.Equal(TurnPhase.Finished, state.CurrentPhase);
+        Assert.Equal(2, state.GetScore("red"));  // Одна плитка города и один герб.
+        Assert.Equal(2, state.GetScore("blue")); // Две плитки дороги.
+        Assert.Equal(0, state.GetScore("green"));
+        Assert.Equal(new[] { "red", "blue" }, state.CaptureSnapshot().Winners);
+        Assert.Empty(state.Meeples);
+        Assert.Throws<InvalidOperationException>(state.PassTurn);
+        Assert.Equal(2, state.GetScore("red"));
+        Assert.Equal(2, state.GetScore("blue"));
+    }
+
+    [Fact]
     public void AnUnfinishedFeatureIsNotScoredAndKeepsTheMeeple()
     {
         GameState state = Game(SampleTiles.RoadEnd, SampleTiles.RoadEnd);

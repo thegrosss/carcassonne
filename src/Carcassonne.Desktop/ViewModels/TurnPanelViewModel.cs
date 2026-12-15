@@ -15,19 +15,31 @@ public class TurnPanelViewModel : ReactiveObject
     public TurnPanelViewModel(IReadOnlyList<GameRosterEntry> players, GameSnapshot snapshot)
     {
         _snapshot = snapshot;
-        Rows = BuildRows(players, snapshot);
+        var rows = BuildRows(players, snapshot);
+        ActivePlayer = rows[snapshot.CurrentPlayerIndex];
+        Rows = IsFinished ? rows.OrderByDescending(row => row.Score).ToArray() : rows;
+        if (IsFinished)
+        {
+            var winners = snapshot.Winners;
+            ResultText = winners.Count == 1
+                ? $"Победитель: {winners[0]}"
+                : $"Ничья: {string.Join(", ", winners)}";
+        }
 
-        ActivePlayer = Rows[snapshot.CurrentPlayerIndex];
-        PhaseNumber = (int)snapshot.Phase + 1;
+        PhaseNumber = IsFinished ? 0 : (int)snapshot.Phase + 1;
         PhaseTitle = DescribePhase(snapshot.Phase);
         PhaseHint = CanDiscardTile ? NowhereToPlaceHint : DescribeHint(snapshot.Phase);
-        Steps = BuildSteps(PhaseNumber);
+        Steps = IsFinished ? [] : BuildSteps(PhaseNumber);
         FreeMeeples = ActivePlayer.MeeplesLeft;
         Tile = snapshot.CurrentTile ?? PlacedTile(snapshot);
         DeckCount = snapshot.DrawPile.Count;
     }
 
     public IReadOnlyList<PlayerScoreRow> Rows { get; }
+
+    public bool IsFinished => _snapshot.Phase == TurnPhase.Finished;
+
+    public string ResultText { get; } = string.Empty;
 
     public PlayerScoreRow ActivePlayer { get; }
 
@@ -110,7 +122,7 @@ public class TurnPanelViewModel : ReactiveObject
                 Color: entry?.Color ?? PlayerPalette.All[0],
                 Score: snapshot.Scores.TryGetValue(player.Id, out int score) ? score : 0,
                 MeeplesLeft: Math.Max(0, player.MeepleSupply - onBoard),
-                IsActive: index == snapshot.CurrentPlayerIndex));
+                IsActive: snapshot.Phase != TurnPhase.Finished && index == snapshot.CurrentPlayerIndex));
         }
 
         return rows.AsReadOnly();

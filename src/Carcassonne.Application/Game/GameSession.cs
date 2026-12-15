@@ -87,7 +87,9 @@ public sealed class GameSession
             return Refuse("Эту плитку есть куда выложить — сбрасывать её нельзя.");
 
         State.DiscardTile();
-        return GameActionResult.Success(State);
+        return State.CurrentPhase == TurnPhase.Finished
+            ? GameActionResult.Success(State, State.LastScoringResults)
+            : GameActionResult.Success(State);
     }
 
     /// <summary>
@@ -184,5 +186,11 @@ public sealed class GameSession
         return Task.Run(snapshot.FindAvailableMeeplePlacements, cancellationToken);
     }
 
-    private GameActionResult Refuse(string error) => GameActionResult.Failure(State, error);
+    private GameActionResult Refuse(string error)
+    {
+        if (State.CurrentPhase == TurnPhase.Finished)
+            error = "Партия завершена. В колоде не осталось плиток.";
+
+        return GameActionResult.Failure(State, error);
+    }
 }

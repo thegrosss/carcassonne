@@ -76,7 +76,7 @@ public class FieldViewModel : ReactiveObject
         null when HasSelectedSegment => $"Фигурка: {SegmentName(_selectedSegment!.Value)}",
         null when AvailableSegments.Count > 0 => "Выбери участок на плите",
         null when _snapshot.PlacedTilePosition is { } placed => $"Плитка выложена: ({placed.X}, {placed.Y})",
-        null when _snapshot.CurrentTile is null && _snapshot.Phase == TurnPhase.PlaceTile => "Плитки закончились",
+        null when _snapshot.Phase == TurnPhase.Finished => "Плитки закончились",
         null when Cells.Count == 0 => $"Поворот {_rotation}° — некуда поставить",
         null when CanRotate => $"Поворот {_rotation}° — выбери клетку",
         null when _snapshot.CurrentTile is not null => "Выбери клетку",
