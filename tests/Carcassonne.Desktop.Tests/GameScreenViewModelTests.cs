@@ -169,6 +169,20 @@ public class GameScreenViewModelTests
     }
 
     [Fact]
+    public void FarmerOnTheLastTileCanWinTheGame()
+    {
+        var screen = CreateScreen(out _, SampleTiles.CityEndWithPennant);
+        PlaceAt(screen, new BoardPosition(0, -1));
+        screen.Field.Select(screen.Field.AvailableSegments.Single(segment => segment.FeatureId == "field"));
+        screen.PlaceMeeple.Execute(null);
+        screen.EndTurn.Execute(null);
+
+        Assert.True(screen.Panel.IsFinished);
+        Assert.Equal("Победитель: Аня", screen.Panel.ResultText);
+        Assert.Equal(new[] { 3, 0 }, screen.Panel.Rows.Select(row => row.Score));
+    }
+
+    [Fact]
     public void TheGameStopsWhenTheDeckIsEmpty()
     {
         var screen = CreateScreen(out _, SampleTiles.RoadEnd);
@@ -178,6 +192,8 @@ public class GameScreenViewModelTests
         screen.EndTurn.Execute(null);
 
         Assert.Equal("Плитки закончились", screen.Field.PlacementText);
+        Assert.True(screen.Panel.IsFinished);
+        Assert.Equal("Ничья: Аня, Боря", screen.Panel.ResultText);
         Assert.Empty(screen.Field.Cells);
         Assert.False(screen.Field.PlaceTile.CanExecute(null));
         Assert.False(screen.EndTurn.CanExecute(null));

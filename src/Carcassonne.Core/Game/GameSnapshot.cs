@@ -74,6 +74,18 @@ public sealed class GameSnapshot
 
     public IReadOnlyDictionary<string, int> Scores { get; }
 
+    public IReadOnlyList<string> Winners
+    {
+        get
+        {
+            if (Phase != TurnPhase.Finished)
+                return [];
+
+            int bestScore = Scores.Values.Max();
+            return Players.Where(player => Scores[player.Id] == bestScore).Select(player => player.Id).ToArray();
+        }
+    }
+
     public int PlacedTileCount => Board.Count;
 
     // Плитка, которую должен выложить текущий игрок; null, если выкладывать нечего.

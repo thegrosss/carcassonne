@@ -102,6 +102,27 @@ public class GameSessionScoringTests
     }
 
     [Fact]
+    public void DiscardingTheLastTileScoresTheUnfinishedMonasteryOnce()
+    {
+        var session = new GameSession(GameSetup.CreateDemo(
+            ["red", "blue"], [SampleTiles.Monastery, SampleTiles.Crossroads], SampleTiles.Monastery));
+        Assert.True(session.PlaceTile(new TilePlacement(South, 0)).IsSuccess);
+        Assert.True(session.PlaceMeeple(new FeatureSegmentRef(South, "monastery")).IsSuccess);
+        Assert.True(session.PassTurn().IsSuccess);
+        Assert.Equal(0, session.State.GetScore("red"));
+
+        var result = session.DiscardTile();
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(TurnPhase.Finished, session.Snapshot().Phase);
+        Assert.IsType<MonasteryScoreResult>(Assert.Single(result.Scoring));
+        Assert.Equal("red", Assert.Single(session.Snapshot().Winners));
+        Assert.False(session.DiscardTile().IsSuccess);
+        Assert.False(session.PassTurn().IsSuccess);
+        Assert.Equal(2, session.State.GetScore("red"));
+    }
+
+    [Fact]
     public void ReturnedMeeplesAreAvailableAgainInTheSession()
     {
         GameSession session = Session(SampleTiles.RoadEnd, SampleTiles.RoadEnd);

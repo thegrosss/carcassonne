@@ -13,5 +13,7 @@ public enum TurnPhase
     PlaceMeeple,
 
     // Действия хода выполнены: ход передаётся следующему игроку по часовой стрелке.
-    PassTurn
+    PassTurn,
+
+    Finished
 }
