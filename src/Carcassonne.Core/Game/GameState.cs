@@ -26,21 +26,24 @@ public sealed class GameState
     private readonly Dictionary<BoardPosition, TileDefinition> board;
     private readonly Dictionary<string, int> scores;
     private readonly List<MeeplePlacement> meeples;
+    private readonly List<GameMove> moves = [];
     private int currentPlayerIndex;
     private TurnPhase currentPhase = TurnPhase.PlaceTile;
     private BoardPosition? placedTilePosition;
 
-    private GameState(Player[] players, TileDefinition startTile, BoardPosition startPosition, TileDeck deck)
+    private GameState(GameSetup setup)
     {
-        Players = Array.AsReadOnly(players);
-        StartTile = startTile;
-        StartPosition = startPosition;
-        Deck = deck;
-        if (deck.IsEmpty)
+        Setup = setup;
+        Moves = moves.AsReadOnly();
+        Players = setup.Players;
+        StartTile = setup.StartTile;
+        StartPosition = setup.StartPosition;
+        Deck = TileDeck.FromOrder(setup.DrawPile);
+        if (Deck.IsEmpty)
             currentPhase = TurnPhase.Finished;
 
         // Стартовая плитка кладётся на поле до начала партии (правила, п. 2).
-        board = new Dictionary<BoardPosition, TileDefinition> { [startPosition] = startTile };
+        board = new Dictionary<BoardPosition, TileDefinition> { [StartPosition] = StartTile };
         Board = new ReadOnlyDictionary<BoardPosition, TileDefinition>(board);
 
         // Ни один игрок ещё не выставил фигурку, у всех ноль очков.
@@ -48,7 +51,7 @@ public sealed class GameState
         Meeples = meeples.AsReadOnly();
 
         scores = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (Player player in players)
+        foreach (Player player in Players)
             scores[player.Id] = 0;
 
         Scores = new ReadOnlyDictionary<string, int>(scores);
@@ -62,14 +65,11 @@ public sealed class GameState
     {
         ArgumentNullException.ThrowIfNull(setup);
 
-        Player[] orderedPlayers = [.. setup.Players];
-
-        return new GameState(
-            orderedPlayers,
-            setup.StartTile,
-            setup.StartPosition,
-            TileDeck.FromOrder(setup.DrawPile));
+        return new GameState(setup);
     }
+
+    public GameSetup Setup { get; }
+    public IReadOnlyList<GameMove> Moves { get; }
 
     // Игроки в порядке хода: первым ходит Players[0].
     public IReadOnlyList<Player> Players { get; }
@@ -145,6 +145,7 @@ public sealed class GameState
         Deck.Draw();
         placedTilePosition = placement.Position;
         currentPhase = TurnPhase.PlaceMeeple;
+        moves.Add(new GameMove(MoveKind.PlaceTile, placement));
 
         return result;
     }
@@ -169,6 +170,7 @@ public sealed class GameState
         Deck.Draw();
         if (Deck.IsEmpty)
             FinishGame([]);
+        moves.Add(new GameMove(MoveKind.DiscardTile));
     }
 
     /// <summary>
@@ -193,6 +195,7 @@ public sealed class GameState
 
         meeples.Add(new MeeplePlacement(CurrentPlayer.Id, segment));
         currentPhase = TurnPhase.PassTurn;
+        moves.Add(new GameMove(MoveKind.PlaceMeeple, FeatureId: segment.FeatureId));
 
         return result;
     }
@@ -206,6 +209,7 @@ public sealed class GameState
     {
         EnsurePhase(TurnPhase.PlaceMeeple, "пропустить установку фигурки");
         currentPhase = TurnPhase.PassTurn;
+        moves.Add(new GameMove(MoveKind.SkipMeeple));
     }
 
     /// <summary>
@@ -223,12 +227,14 @@ public sealed class GameState
         if (Deck.IsEmpty)
         {
             FinishGame(completed);
-            return;
         }
-
-        LastScoringResults = completed;
-        currentPlayerIndex = (currentPlayerIndex + 1) % Players.Count;
-        currentPhase = TurnPhase.PlaceTile;
+        else
+        {
+            LastScoringResults = completed;
+            currentPlayerIndex = (currentPlayerIndex + 1) % Players.Count;
+            currentPhase = TurnPhase.PlaceTile;
+        }
+        moves.Add(new GameMove(MoveKind.PassTurn));
     }
 
     private void FinishGame(IReadOnlyList<FeatureScoreResult> completed)

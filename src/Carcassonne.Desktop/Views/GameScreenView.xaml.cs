@@ -17,6 +17,11 @@ public partial class GameScreenView : UserControl
     {
         InitializeComponent();
         DataContextChanged += (_, _) => Attach();
+        Loaded += (_, _) =>
+        {
+            if ((field?.PlacedCell ?? field?.Selected?.Position) is { } position)
+                Board.CenterOn(position);
+        };
     }
 
     private void Attach()

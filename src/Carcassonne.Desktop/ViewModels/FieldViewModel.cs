@@ -1,4 +1,5 @@
 using System.Windows.Input;
+using Carcassonne.Application.Game;
 using Carcassonne.Core.Board;
 using Carcassonne.Core.Features;
 using Carcassonne.Core.Game;
@@ -20,7 +21,7 @@ public class FieldViewModel : ReactiveObject
     private FeatureSegmentRef? _selectedSegment;
     private int _rotation;
 
-    public FieldViewModel(GameSnapshot snapshot, Action<TilePlacement> placeTile)
+    public FieldViewModel(GameSnapshot snapshot, Action<TilePlacement> placeTile, BoardSelection? selection = null)
     {
         _snapshot = snapshot;
         _placeTile = placeTile;
@@ -29,6 +30,15 @@ public class FieldViewModel : ReactiveObject
         _layouts = CountLayouts();
 
         _rotation = FittingRotation();
+        if (selection is not null)
+        {
+            if (CanRotate && selection.Rotation is 0 or 90 or 180 or 270)
+                _rotation = selection.Rotation;
+            if (selection.Cell is { } cell && Cells.Contains(cell))
+                _selectedCell = cell;
+            if (selection.Segment is { } segment && AvailableSegments.Contains(segment))
+                _selectedSegment = segment;
+        }
 
         PlaceTile = ReactiveCommand.Create(PlaceSelected, this.WhenAnyValue(field => field.HasSelection));
         RotateTile = ReactiveCommand.Create(Rotate, this.WhenAnyValue(field => field.CanRotate));

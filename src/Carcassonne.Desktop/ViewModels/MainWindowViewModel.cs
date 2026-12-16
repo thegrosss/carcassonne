@@ -1,3 +1,5 @@
+using System.IO;
+using Carcassonne.Application.Game;
 using Carcassonne.Desktop.Navigation;
 using ReactiveUI;
 
@@ -7,6 +9,7 @@ namespace Carcassonne.Desktop.ViewModels;
 public class MainWindowViewModel : ReactiveObject, INavigator
 {
     private readonly Action _exit;
+    private readonly GameSaveFile _saveFile;
     private ScreenViewModel _currentScreen;
 
     /// <summary>Создаёт окно, в котором «Выход» закрывает приложение.</summary>
@@ -16,10 +19,12 @@ public class MainWindowViewModel : ReactiveObject, INavigator
     }
 
     /// <summary>Создаёт окно с заданным действием выхода.</summary>
-    public MainWindowViewModel(Action exit)
+    public MainWindowViewModel(Action exit, GameSaveFile? saveFile = null)
     {
         _exit = exit;
-        _currentScreen = new MainMenuViewModel(this, exit);
+        _saveFile = saveFile ?? new GameSaveFile(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Carcassonne", "save.json"));
+        _currentScreen = CreateMenu();
     }
 
     /// <summary>Текущий экран.</summary>
@@ -30,7 +35,7 @@ public class MainWindowViewModel : ReactiveObject, INavigator
     }
 
     /// <inheritdoc />
-    public void ShowMainMenu() => CurrentScreen = new MainMenuViewModel(this, _exit);
+    public void ShowMainMenu() => CurrentScreen = CreateMenu();
 
     /// <inheritdoc />
     public void ShowPlayerSetup() => CurrentScreen = new PlayerSetupViewModel(this);
@@ -42,6 +47,19 @@ public class MainWindowViewModel : ReactiveObject, INavigator
     public void ShowGame(IReadOnlyList<GameRosterEntry> players)
     {
         string[] names = [.. players.Select(entry => entry.Name)];
-        CurrentScreen = new GameScreenViewModel(players, DemoPosition.CreateSession(names), ShowMainMenu);
+        CurrentScreen = new GameScreenViewModel(players, DemoPosition.CreateSession(names), ShowMainMenu, _saveFile);
+    }
+
+    private MainMenuViewModel CreateMenu() => new(this, _exit, _saveFile.Exists ? LoadGameAsync : null);
+
+    private async Task LoadGameAsync()
+    {
+        var menu = CurrentScreen;
+        var saved = await _saveFile.LoadAsync();
+        var players = saved.Session.State.Players.Select((player, index) =>
+            new GameRosterEntry(index + 1, player.Id, PlayerPalette.ByKey(saved.Colors[index]))).ToArray();
+
+        if (ReferenceEquals(CurrentScreen, menu))
+            CurrentScreen = new GameScreenViewModel(players, saved.Session, ShowMainMenu, _saveFile, saved.Selection);
     }
 }

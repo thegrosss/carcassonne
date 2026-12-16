@@ -186,15 +186,15 @@
                     </Border>
                 </StackPanel>
 
-                <Button Grid.Column="2"
-                        Content="Назад в меню"
-                        Command="{Binding Back}"
-                        Style="{StaticResource PlateButtonStyle}"
-                        Width="170"
-                        Height="48"
-                        Margin="0,28,0,0"
-                        HorizontalAlignment="Right"
-                        VerticalAlignment="Top" />
+                <StackPanel Grid.Column="2" Width="170" Margin="0,8,0,0"
+                            HorizontalAlignment="Right" VerticalAlignment="Top">
+                    <Button Content="Сохранить игру" Command="{Binding Save}"
+                            Style="{StaticResource PlateButtonStyle}" Height="44" />
+                    <Button Content="Назад в меню" Command="{Binding Back}"
+                            Style="{StaticResource PlateButtonStyle}" Height="44" Margin="0,4,0,0" />
+                    <TextBlock Text="{Binding SaveStatus}" Background="#FFF6E2" Foreground="#3A2412"
+                               HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                </StackPanel>
             </Grid>
 
             <ScrollViewer Grid.Row="1"

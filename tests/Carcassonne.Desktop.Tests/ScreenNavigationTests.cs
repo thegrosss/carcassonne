@@ -60,7 +60,7 @@ public class ScreenNavigationTests
     });
 
     [Fact]
-    public Task MenuViewShowsThreeButtonsBoundToTheMenuCommands() => RunOnStaThread(() =>
+    public Task MenuViewBindsTheMenuCommandsAndDisablesContinueWithoutASave() => RunOnStaThread(() =>
     {
         var navigator = new RecordingNavigator();
         int exits = 0;
@@ -69,10 +69,11 @@ public class ScreenNavigationTests
 
         Button[] buttons = FindVisualChildren<Button>(view).ToArray();
         Assert.Equal(
-            new[] { "Новая игра", "Правила игры", "Выход" },
+            new[] { "Новая игра", "Продолжить игру", "Правила игры", "Выход" },
             buttons.Select(AutomationProperties.GetName));
 
-        foreach (Button button in buttons)
+        Assert.False(buttons[1].IsEnabled);
+        foreach (Button button in buttons.Where(button => button.IsEnabled))
         {
             button.Command.Execute(null);
         }
@@ -174,7 +175,7 @@ public class ScreenNavigationTests
         string[] expectedButtons =
         [
             "Поставить плитку", "Повернуть плитку", "Поставить фигурку", "Пропустить фигурку",
-            "Закончить ход", "Назад в меню"
+            "Закончить ход", "Сохранить игру", "Назад в меню"
         ];
         Assert.Equal(expectedButtons.Order().ToArray(), buttons.Keys.Order().ToArray());
         Assert.False(buttons["Поставить плитку"].IsEnabled);
