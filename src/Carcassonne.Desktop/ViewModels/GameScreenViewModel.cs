@@ -15,6 +15,7 @@ public class GameScreenViewModel : ScreenViewModel
 {
     private readonly IReadOnlyList<GameRosterEntry> _players;
     private readonly GameSession _session;
+    private readonly bool _searchInBackground;
     private TurnPanelViewModel _panel;
     private FieldViewModel _field;
     private ICommand _placeMeeple;
@@ -25,15 +26,16 @@ public class GameScreenViewModel : ScreenViewModel
     private string? _saveStatus;
 
     public GameScreenViewModel(IReadOnlyList<GameRosterEntry> players, GameSession session, Action back,
-        GameSaveFile? saveFile = null, BoardSelection? selection = null)
+        GameSaveFile? saveFile = null, BoardSelection? selection = null, bool searchInBackground = true)
         : base("Партия")
     {
         _players = players;
         _session = session;
+        _searchInBackground = searchInBackground;
         PlayerColors = players.ToDictionary(entry => entry.Name, entry => entry.Color.Brush);
         var snapshot = session.Snapshot();
-        _panel = new TurnPanelViewModel(players, snapshot);
-        _field = new FieldViewModel(snapshot, PlaceTile, selection);
+        _field = PrepareField(snapshot, selection);
+        _panel = new TurnPanelViewModel(players, snapshot, _field);
         var save = saveFile is null
             ? ReactiveCommand.Create(() => { }, Signal.Return(false))
             : ReactiveCommand.CreateFromTask(() => SaveGameAsync(saveFile));
@@ -41,6 +43,7 @@ public class GameScreenViewModel : ScreenViewModel
         Back = ReactiveCommand.Create(back, save.IsExecuting.Select(saving => !saving));
 
         (_placeMeeple, _skipMeeple, _endTurn, _discardTile) = BuildCommands();
+        PlacementSearch = CompletePlacementSearchAsync(snapshot, selection);
     }
 
     public event Action? Refreshed;
@@ -76,6 +79,8 @@ public class GameScreenViewModel : ScreenViewModel
     public ICommand Back { get; }
 
     public ICommand Save { get; }
+
+    public Task PlacementSearch { get; private set; }
 
     public string? SaveStatus
     {
@@ -119,10 +124,34 @@ public class GameScreenViewModel : ScreenViewModel
         Message = null;
         SaveStatus = null;
         GameSnapshot snapshot = _session.Snapshot();
-        Panel = new TurnPanelViewModel(_players, snapshot);
-        Field = new FieldViewModel(snapshot, PlaceTile);
-        (PlaceMeeple, SkipMeeple, EndTurn, DiscardTile) = BuildCommands();
+        ShowTurn(snapshot, PrepareField(snapshot));
+        PlacementSearch = CompletePlacementSearchAsync(snapshot);
+    }
 
+    private FieldViewModel PrepareField(GameSnapshot snapshot, BoardSelection? selection = null)
+    {
+        if (_searchInBackground && snapshot.CurrentTile is not null)
+            return new FieldViewModel(snapshot, PlaceTile, selection, placements: null);
+
+        return new FieldViewModel(snapshot, PlaceTile, selection);
+    }
+
+    private async Task CompletePlacementSearchAsync(GameSnapshot snapshot, BoardSelection? selection = null)
+    {
+        var pendingField = Field;
+        if (!pendingField.IsSearchingPlacements)
+            return;
+
+        var placements = await _session.FindLegalPlacementsAsync();
+        if (ReferenceEquals(Field, pendingField))
+            ShowTurn(snapshot, new FieldViewModel(snapshot, PlaceTile, selection, placements));
+    }
+
+    private void ShowTurn(GameSnapshot snapshot, FieldViewModel field)
+    {
+        Panel = new TurnPanelViewModel(_players, snapshot, field);
+        Field = field;
+        (PlaceMeeple, SkipMeeple, EndTurn, DiscardTile) = BuildCommands();
         Refreshed?.Invoke();
     }
 
@@ -154,6 +183,7 @@ public class GameScreenViewModel : ScreenViewModel
         try
         {
             SaveStatus = "Сохраняем…";
+            await PlacementSearch;
             var selection = new BoardSelection(Field.Rotation, Field.Selected?.Position, Field.SelectedSegment);
             await saveFile.SaveAsync(_session.State, _players.Select(player => player.Color.Key).ToArray(), selection);
             SaveStatus = "Партия сохранена";

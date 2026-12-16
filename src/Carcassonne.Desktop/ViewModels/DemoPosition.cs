@@ -8,7 +8,13 @@ namespace Carcassonne.Desktop.ViewModels;
 public static class DemoPosition
 {
     public static GameSession CreateSession(IEnumerable<string> playerIds) =>
-        new(GameState.Start(GameSetup.CreateDemo(playerIds, DemoDeck())));
+        new(GameSetup.CreateDemo(playerIds, DemoDeck()));
+
+    public static GameSession CreateShuffledSession(IEnumerable<string> playerIds)
+    {
+        var deck = TileDeck.Shuffled(DemoDeck(), Random.Shared.Next());
+        return new GameSession(GameSetup.CreateDemo(playerIds, deck.Remaining));
+    }
 
     public static IReadOnlyList<TileDefinition> DemoDeck()
     {

@@ -12,7 +12,7 @@ public class TurnPanelViewModel : ReactiveObject
 
     private readonly GameSnapshot _snapshot;
 
-    public TurnPanelViewModel(IReadOnlyList<GameRosterEntry> players, GameSnapshot snapshot)
+    public TurnPanelViewModel(IReadOnlyList<GameRosterEntry> players, GameSnapshot snapshot, FieldViewModel? field = null)
     {
         _snapshot = snapshot;
         var rows = BuildRows(players, snapshot);
@@ -28,7 +28,12 @@ public class TurnPanelViewModel : ReactiveObject
 
         PhaseNumber = IsFinished ? 0 : (int)snapshot.Phase + 1;
         PhaseTitle = DescribePhase(snapshot.Phase);
+        CanDiscardTile = field?.CanDiscardTile ?? (snapshot.CurrentTile is not null && snapshot.FindLegalPlacements().Count == 0);
+        CanPlaceMeeple = snapshot.Phase == TurnPhase.PlaceMeeple && ActivePlayer.MeeplesLeft > 0 &&
+            (field?.AvailableSegments ?? snapshot.FindAvailableMeeplePlacements()).Count > 0;
         PhaseHint = CanDiscardTile ? NowhereToPlaceHint : DescribeHint(snapshot.Phase);
+        if (field?.IsSearchingPlacements == true)
+            PhaseHint = "Ищем места для плитки…";
         Steps = IsFinished ? [] : BuildSteps(PhaseNumber);
         FreeMeeples = ActivePlayer.MeeplesLeft;
         Tile = snapshot.CurrentTile ?? PlacedTile(snapshot);
@@ -59,19 +64,13 @@ public class TurnPanelViewModel : ReactiveObject
 
     public int DeckCount { get; }
 
-    public bool CanPlaceMeeple =>
-        _snapshot.Phase == TurnPhase.PlaceMeeple &&
-        FreeMeeples > 0 &&
-        _snapshot.FindAvailableMeeplePlacements().Count > 0;
+    public bool CanPlaceMeeple { get; }
 
     public bool CanSkipMeeple => _snapshot.Phase == TurnPhase.PlaceMeeple;
 
     public bool CanEndTurn => _snapshot.Phase == TurnPhase.PassTurn;
 
-    public bool CanDiscardTile =>
-        _snapshot.Phase == TurnPhase.PlaceTile &&
-        _snapshot.CurrentTile is not null &&
-        _snapshot.FindLegalPlacements().Count == 0;
+    public bool CanDiscardTile { get; }
 
     private static string DescribePhase(TurnPhase phase) => phase switch
     {
