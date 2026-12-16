@@ -47,7 +47,7 @@ public class MainWindowViewModel : ReactiveObject, INavigator
     public void ShowGame(IReadOnlyList<GameRosterEntry> players)
     {
         string[] names = [.. players.Select(entry => entry.Name)];
-        CurrentScreen = new GameScreenViewModel(players, DemoPosition.CreateSession(names), ShowMainMenu, _saveFile);
+        CurrentScreen = new GameScreenViewModel(players, DemoPosition.CreateShuffledSession(names), ShowMainMenu, _saveFile);
     }
 
     private MainMenuViewModel CreateMenu() => new(this, _exit, _saveFile.Exists ? LoadGameAsync : null);

@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Carcassonne.Application.Game;
 using Carcassonne.Core.Board;
 using Carcassonne.Core.Features;
@@ -154,7 +155,8 @@ public class ScreenNavigationTests
             new GameRosterEntry(1, "Аня", PlayerPalette.ByKey("red")),
             new GameRosterEntry(2, "Боря", PlayerPalette.ByKey("blue"))
         ];
-        var screen = new GameScreenViewModel(players, DemoPosition.CreateSession(["Аня", "Боря"]), () => { });
+        var screen = new GameScreenViewModel(players, DemoPosition.CreateSession(["Аня", "Боря"]), () => { },
+            searchInBackground: false);
         var view = new GameScreenView { DataContext = screen };
         Arrange(view);
 
@@ -222,7 +224,7 @@ public class ScreenNavigationTests
         var session = new GameSession(GameSetup.CreateDemo(
             ["Аня", "Боря"], [SampleTiles.Monastery, SampleTiles.Monastery]));
         var navigator = new RecordingNavigator();
-        var screen = new GameScreenViewModel(players, session, navigator.ShowMainMenu);
+        var screen = new GameScreenViewModel(players, session, navigator.ShowMainMenu, searchInBackground: false);
         var view = new GameScreenView { DataContext = screen };
         Arrange(view);
 
@@ -335,8 +337,13 @@ public class ScreenNavigationTests
     [Fact]
     public Task ThePlateOfAnUnplaceableTileDiscardsIt() => RunOnStaThread(() =>
     {
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
         GameScreenViewModel screen = StuckScreen();
         var view = new GameScreenView { DataContext = screen };
+        Arrange(view);
+        if (screen.Field.IsSearchingPlacements)
+            Assert.False(FindButton(view, "Поставить плитку").IsEnabled);
+        WaitForPlacements(screen);
         Arrange(view);
 
         // В тупике живая только плашка сброса.
@@ -349,6 +356,7 @@ public class ScreenNavigationTests
         Assert.Equal(2, screen.Panel.DeckCount);
 
         discard.Command.Execute(discard.CommandParameter);
+        WaitForPlacements(screen);
         Arrange(view);
 
         // Перекрёсток убран, в руке пригодная плитка.
@@ -381,7 +389,8 @@ public class ScreenNavigationTests
             new GameRosterEntry(2, "Боря", PlayerPalette.ByKey("blue"))
         ],
         DemoPosition.CreateSession(["Аня", "Боря"]),
-        () => { });
+        () => { },
+        searchInBackground: false);
 
     private static GameScreenViewModel ScreenWithAPlacedTile()
     {
@@ -406,6 +415,16 @@ public class ScreenNavigationTests
             ],
             new GameSession(state),
             () => { });
+    }
+
+    private static void WaitForPlacements(GameScreenViewModel screen)
+    {
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        var frame = new DispatcherFrame();
+        Task search = screen.PlacementSearch.WaitAsync(TimeSpan.FromSeconds(5));
+        _ = search.ContinueWith(_ => dispatcher.InvokeAsync(() => frame.Continue = false), TaskScheduler.Default);
+        Dispatcher.PushFrame(frame);
+        search.GetAwaiter().GetResult();
     }
 
     private static void Arrange(FrameworkElement element)

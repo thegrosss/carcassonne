@@ -308,6 +308,6 @@ public class FieldViewModelTests
             .. names.Select((name, index) => new GameRosterEntry(index + 1, name, PlayerPalette.All[index]))
         ];
 
-        return new GameScreenViewModel(roster, session, () => { });
+        return new GameScreenViewModel(roster, session, () => { }, searchInBackground: false);
     }
 }

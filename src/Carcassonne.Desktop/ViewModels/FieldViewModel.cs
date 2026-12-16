@@ -22,10 +22,17 @@ public class FieldViewModel : ReactiveObject
     private int _rotation;
 
     public FieldViewModel(GameSnapshot snapshot, Action<TilePlacement> placeTile, BoardSelection? selection = null)
+        : this(snapshot, placeTile, selection, snapshot.FindLegalPlacements())
+    {
+    }
+
+    internal FieldViewModel(GameSnapshot snapshot, Action<TilePlacement> placeTile, BoardSelection? selection,
+        IReadOnlyList<TilePlacement>? placements)
     {
         _snapshot = snapshot;
         _placeTile = placeTile;
-        Placements = snapshot.FindLegalPlacements();
+        IsSearchingPlacements = placements is null;
+        Placements = placements ?? [];
         AvailableSegments = snapshot.FindAvailableMeeplePlacements();
         _layouts = CountLayouts();
 
@@ -59,6 +66,10 @@ public class FieldViewModel : ReactiveObject
 
     public IReadOnlyList<TilePlacement> Placements { get; }
 
+    public bool IsSearchingPlacements { get; }
+
+    public bool CanDiscardTile => Tile is not null && !IsSearchingPlacements && Placements.Count == 0;
+
     public IReadOnlyList<BoardPosition> Cells =>
         [.. Placements.Where(placement => placement.RotationDegrees == _rotation).Select(placement => placement.Position)];
 
@@ -78,15 +89,17 @@ public class FieldViewModel : ReactiveObject
 
     public bool HasSelectedSegment => _selectedSegment is not null;
 
-    public bool CanRotate => _layouts > 1;
+    public bool CanRotate => !IsSearchingPlacements && _layouts > 1;
 
     public string PlacementText => Selected switch
     {
+        null when IsSearchingPlacements => string.Empty,
         { } placement => $"Клетка ({placement.Position.X}, {placement.Position.Y}), поворот {placement.RotationDegrees}°",
         null when HasSelectedSegment => $"Фигурка: {SegmentName(_selectedSegment!.Value)}",
         null when AvailableSegments.Count > 0 => "Выбери участок на плите",
         null when _snapshot.PlacedTilePosition is { } placed => $"Плитка выложена: ({placed.X}, {placed.Y})",
         null when _snapshot.Phase == TurnPhase.Finished => "Плитки закончились",
+        null when CanDiscardTile => string.Empty,
         null when Cells.Count == 0 => $"Поворот {_rotation}° — некуда поставить",
         null when CanRotate => $"Поворот {_rotation}° — выбери клетку",
         null when _snapshot.CurrentTile is not null => "Выбери клетку",

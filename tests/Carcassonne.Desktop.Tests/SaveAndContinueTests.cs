@@ -31,6 +31,7 @@ public class SaveAndContinueTests
             Assert.True(session.PassTurn().IsSuccess);
 
             var screen = new GameScreenViewModel(players, session, () => { }, file);
+            await screen.PlacementSearch;
             screen.Field.Select(new BoardPosition(0, 1));
             screen.Field.PlaceTile.Execute(null);
             var monastery = screen.Field.AvailableSegments.Single(segment => segment.FeatureId == "monastery");
@@ -60,6 +61,7 @@ public class SaveAndContinueTests
             Assert.Equal(6, savedAgain.Scores["Аня"]);
 
             resumed.EndTurn.Execute(null);
+            await resumed.PlacementSearch;
             resumed.Field.Rotate();
             int angle = resumed.Field.Rotation;
             await ExecuteAndWaitAsync(resumed.Save, resumed, () => resumed.SaveStatus == "Партия сохранена");
@@ -90,6 +92,83 @@ public class SaveAndContinueTests
             Assert.Same(menu, shell.CurrentScreen);
             Assert.Contains("Не удалось загрузить сохранение", menu.LoadError);
             Assert.True(menu.StartNewGame.CanExecute(null));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(5)]
+    public async Task ShuffledGameCanBeResumedAndPlayedToTheResults(int playerCount)
+    {
+        var folder = Directory.CreateTempSubdirectory("carcassonne-test-");
+        try
+        {
+            var file = new GameSaveFile(Path.Combine(folder.FullName, "save.json"));
+            var players = PlayerPalette.All.Take(playerCount)
+                .Select((color, index) => new GameRosterEntry(index + 1, $"Игрок {index + 1}", color)).ToArray();
+            var shell = new MainWindowViewModel(() => { }, file);
+            shell.ShowGame(players);
+            var screen = Assert.IsType<GameScreenViewModel>(shell.CurrentScreen);
+            Assert.Equal(GameSetup.DemoTileCount - 1, screen.Panel.DeckCount);
+
+            bool resumed = false;
+            int discarded = 0;
+            while (!screen.Panel.IsFinished)
+            {
+                await screen.PlacementSearch.WaitAsync(TimeSpan.FromSeconds(5));
+                int previousDeckCount = screen.Panel.DeckCount;
+                if (screen.Panel.CanDiscardTile)
+                {
+                    discarded++;
+                    screen.DiscardTile.Execute(null);
+                }
+                else
+                {
+                    screen.Field.Select(screen.Field.Cells[0]);
+                    Assert.True(screen.Field.PlaceTile.CanExecute(null));
+                    screen.Field.PlaceTile.Execute(null);
+
+                    if (!resumed && screen.Field.Tiles.Count >= 8)
+                    {
+                        var placed = screen.Field.PlacedCell;
+                        var player = screen.Panel.ActivePlayer.Name;
+                        await ExecuteAndWaitAsync(screen.Save, screen, () => screen.SaveStatus == "Партия сохранена");
+                        var restarted = new MainWindowViewModel(() => { }, file);
+                        var menu = Assert.IsType<MainMenuViewModel>(restarted.CurrentScreen);
+                        await ExecuteAndWaitAsync(menu.ContinueGame, restarted, () => restarted.CurrentScreen != menu);
+                        screen = Assert.IsType<GameScreenViewModel>(restarted.CurrentScreen);
+                        Assert.Equal(2, screen.Panel.PhaseNumber);
+                        Assert.Equal(placed, screen.Field.PlacedCell);
+                        Assert.Equal(player, screen.Panel.ActivePlayer.Name);
+                        resumed = true;
+                    }
+
+                    if (screen.Field.AvailableSegments.Count > 0)
+                    {
+                        screen.Field.Select(screen.Field.AvailableSegments[0]);
+                        Assert.True(screen.PlaceMeeple.CanExecute(null));
+                        screen.PlaceMeeple.Execute(null);
+                    }
+                    else
+                        screen.SkipMeeple.Execute(null);
+
+                    Assert.True(screen.EndTurn.CanExecute(null));
+                    screen.EndTurn.Execute(null);
+                }
+                Assert.Null(screen.Message);
+                Assert.Equal(previousDeckCount - 1, screen.Panel.DeckCount);
+            }
+
+            Assert.True(resumed);
+            Assert.Equal(0, screen.Panel.DeckCount);
+            Assert.Equal(GameSetup.DemoTileCount, screen.Field.Tiles.Count + discarded);
+            Assert.Equal(playerCount, screen.Panel.Rows.Count);
+            Assert.NotEmpty(screen.Panel.ResultText);
+            Assert.False(screen.EndTurn.CanExecute(null));
         }
         finally
         {
