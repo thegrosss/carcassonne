@@ -20,6 +20,12 @@
                 <Image Source="pack://application:,,,/Carcassonne.Desktop;component/Assets/NewGame.png"
                        Width="430" />
             </Button>
+            <Button Content="Продолжить игру"
+                    Command="{Binding ContinueGame}"
+                    Style="{StaticResource PlateButtonStyle}"
+                    automation:AutomationProperties.Name="Продолжить игру"
+                    Width="430" Height="60" Margin="0,4"
+                    FontSize="26" FontWeight="Bold" />
             <Button Style="{StaticResource ImageButtonStyle}"
                     Command="{Binding ShowRules}"
                     automation:AutomationProperties.Name="Правила игры">
@@ -32,6 +38,8 @@
                 <Image Source="pack://application:,,,/Carcassonne.Desktop;component/Assets/Exit.png"
                        Width="430" />
             </Button>
+            <TextBlock Text="{Binding LoadError}" Foreground="#8B2E2E" Background="#FFF6E2"
+                       HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
         </StackPanel>
     </Grid>
 </UserControl>

@@ -1,9 +1,12 @@
+using System.IO;
 using System.Windows.Input;
 using System.Windows.Media;
 using Carcassonne.Application.Game;
 using Carcassonne.Core.Board;
 using Carcassonne.Core.Game;
 using ReactiveUI;
+using ReactiveUI.Primitives;
+using ReactiveUI.Primitives.Signals;
 
 namespace Carcassonne.Desktop.ViewModels;
 
@@ -19,16 +22,23 @@ public class GameScreenViewModel : ScreenViewModel
     private ICommand _endTurn;
     private ICommand _discardTile;
     private string? _message;
+    private string? _saveStatus;
 
-    public GameScreenViewModel(IReadOnlyList<GameRosterEntry> players, GameSession session, Action back)
+    public GameScreenViewModel(IReadOnlyList<GameRosterEntry> players, GameSession session, Action back,
+        GameSaveFile? saveFile = null, BoardSelection? selection = null)
         : base("Партия")
     {
         _players = players;
         _session = session;
         PlayerColors = players.ToDictionary(entry => entry.Name, entry => entry.Color.Brush);
-        _panel = new TurnPanelViewModel(players, session.Snapshot());
-        _field = new FieldViewModel(session.Snapshot(), PlaceTile);
-        Back = ReactiveCommand.Create(back);
+        var snapshot = session.Snapshot();
+        _panel = new TurnPanelViewModel(players, snapshot);
+        _field = new FieldViewModel(snapshot, PlaceTile, selection);
+        var save = saveFile is null
+            ? ReactiveCommand.Create(() => { }, Signal.Return(false))
+            : ReactiveCommand.CreateFromTask(() => SaveGameAsync(saveFile));
+        Save = save;
+        Back = ReactiveCommand.Create(back, save.IsExecuting.Select(saving => !saving));
 
         (_placeMeeple, _skipMeeple, _endTurn, _discardTile) = BuildCommands();
     }
@@ -65,6 +75,14 @@ public class GameScreenViewModel : ScreenViewModel
 
     public ICommand Back { get; }
 
+    public ICommand Save { get; }
+
+    public string? SaveStatus
+    {
+        get => _saveStatus;
+        private set => this.RaiseAndSetIfChanged(ref _saveStatus, value);
+    }
+
     public ICommand PlaceMeeple
     {
         get => _placeMeeple;
@@ -99,6 +117,7 @@ public class GameScreenViewModel : ScreenViewModel
         }
 
         Message = null;
+        SaveStatus = null;
         GameSnapshot snapshot = _session.Snapshot();
         Panel = new TurnPanelViewModel(_players, snapshot);
         Field = new FieldViewModel(snapshot, PlaceTile);
@@ -129,4 +148,19 @@ public class GameScreenViewModel : ScreenViewModel
     private void EndTurnStep() => Apply(_session.PassTurn());
 
     private void DiscardTileStep() => Apply(_session.DiscardTile());
+
+    private async Task SaveGameAsync(GameSaveFile saveFile)
+    {
+        try
+        {
+            SaveStatus = "Сохраняем…";
+            var selection = new BoardSelection(Field.Rotation, Field.Selected?.Position, Field.SelectedSegment);
+            await saveFile.SaveAsync(_session.State, _players.Select(player => player.Color.Key).ToArray(), selection);
+            SaveStatus = "Партия сохранена";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            SaveStatus = "Не удалось сохранить партию";
+        }
+    }
 }
