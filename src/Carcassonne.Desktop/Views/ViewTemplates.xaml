@@ -1,0 +1,17 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:viewModels="clr-namespace:Carcassonne.Desktop.ViewModels"
+                    xmlns:views="clr-namespace:Carcassonne.Desktop.Views">
+    <DataTemplate DataType="{x:Type viewModels:MainMenuViewModel}">
+        <views:MainMenuView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type viewModels:PlayerSetupViewModel}">
+        <views:PlayerSetupView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type viewModels:RulesViewModel}">
+        <views:RulesView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type viewModels:GameScreenViewModel}">
+        <views:GameScreenView />
+    </DataTemplate>
+</ResourceDictionary>
