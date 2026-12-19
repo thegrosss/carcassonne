@@ -16,9 +16,9 @@ public class MainMenuViewModel : ScreenViewModel
         StartNewGame = ReactiveCommand.Create(navigator.ShowPlayerSetup);
         ShowRules = ReactiveCommand.Create(navigator.ShowRules);
         Exit = ReactiveCommand.Create(exit);
-        ContinueGame = loadGame is null
-            ? ReactiveCommand.Create(() => { }, Signal.Return(false))
-            : ReactiveCommand.CreateFromTask(() => ContinueGameAsync(loadGame));
+        ContinueGame = ReactiveCommand.CreateFromTask(
+            () => loadGame is null ? Task.CompletedTask : ContinueGameAsync(loadGame),
+            Signal.Return(loadGame is not null));
     }
 
     public ICommand StartNewGame { get; }

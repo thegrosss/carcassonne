@@ -7,17 +7,11 @@ namespace Carcassonne.Core.Board;
 public static class BoardGeometry
 {
     // Порядок обхода сторон по часовой стрелке, начиная с севера.
-    public static IReadOnlyList<TileSide> Sides { get; } =
-        [TileSide.North, TileSide.East, TileSide.South, TileSide.West];
+    public static IReadOnlyList<TileSide> Sides { get; } = Enum.GetValues<TileSide>();
 
-    public static TileSide Opposite(TileSide side) => side switch
-    {
-        TileSide.North => TileSide.South,
-        TileSide.East => TileSide.West,
-        TileSide.South => TileSide.North,
-        TileSide.West => TileSide.East,
-        _ => throw new ArgumentOutOfRangeException(nameof(side))
-    };
+    public static TileSide Opposite(TileSide side) => (int)side is >= 0 and < 4
+        ? (TileSide)(((int)side + 2) % 4)
+        : throw new ArgumentOutOfRangeException(nameof(side));
 
     // Стороны соседних плиток читаются в противоположных направлениях
     // (северная слева направо, южная справа налево), поэтому при переходе через общую

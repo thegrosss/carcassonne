@@ -27,45 +27,24 @@ public partial class GameScreenView : UserControl
     private void Attach()
     {
         if (_screen is not null)
-            _screen.Refreshed -= ShowScreen;
-
-        if (_field is not null)
-            _field.Redraw -= ShowField;
+            _screen.Refreshed -= ShowField;
 
         _field = null;
         _screen = DataContext as GameScreenViewModel;
         if (_screen is null)
             return;
 
-        _screen.Refreshed += ShowScreen;
-        ShowScreen();
-    }
-
-    private void ShowScreen()
-    {
-        if (_screen is null)
-            return;
-
-        if (!ReferenceEquals(_field, _screen.Field))
-        {
-            if (_field is not null)
-                _field.Redraw -= ShowField;
-
-            _field = _screen.Field;
-            _field.Redraw += ShowField;
-        }
-
+        _screen.Refreshed += ShowField;
         ShowField();
-
-        if (_field.PlacedCell is BoardPosition placed)
-            Board.CenterOn(placed);
     }
 
     private void ShowField()
     {
-        if (_field is null)
+        if (_screen is null)
             return;
 
+        bool newField = _field != _screen.Field;
+        _field = _screen.Field;
         var tile = _field.RotatedTile;
         TileHost.Content = tile is null ? null : new TileArtwork(tile);
         Board.ShowTiles(_field.Tiles);
@@ -74,6 +53,8 @@ public partial class GameScreenView : UserControl
             Board.ShowPendingPlacement(placement.Position, tile);
 
         ShowFigures();
+        if (newField && _field.PlacedCell is BoardPosition placed)
+            Board.CenterOn(placed);
     }
 
     private void ShowFigures()

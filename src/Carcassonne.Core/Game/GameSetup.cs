@@ -35,8 +35,10 @@ public sealed class GameSetup
 
     public static GameSetup CreateDemo(IEnumerable<string> playerIds, bool shuffle = false)
     {
-        var deck = DemoDeck();
-        return CreateDemo(playerIds, shuffle ? TileDeck.Shuffled(deck, Random.Shared.Next()).Remaining : deck);
+        TileDefinition[] deck = [.. DemoDeck()];
+        if (shuffle)
+            Random.Shared.Shuffle(deck);
+        return CreateDemo(playerIds, deck);
     }
 
     public static IReadOnlyList<TileDefinition> DemoDeck()

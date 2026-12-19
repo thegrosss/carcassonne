@@ -26,9 +26,16 @@ public class TurnPanelViewModel
         }
 
         PhaseNumber = IsFinished ? 0 : (int)snapshot.Phase + 1;
-        PhaseTitle = DescribePhase(snapshot.Phase);
+        (PhaseTitle, PhaseHint) = snapshot.Phase switch
+        {
+            TurnPhase.PlaceTile => ("Выложить плитку", "Поверни плитку и выбери место"),
+            TurnPhase.PlaceMeeple => ("Поставить или пропустить фигурку", "Фигурку можно поставить или пропустить"),
+            TurnPhase.PassTurn => ("Начислить очки и передать ход", "Очки начислятся, и ход перейдёт дальше"),
+            _ => ("партия завершена", string.Empty)
+        };
         CanDiscardTile = field?.CanDiscardTile ?? (snapshot.CurrentTile is not null && snapshot.FindLegalPlacements().Count == 0);
-        PhaseHint = CanDiscardTile ? NowhereToPlaceHint : DescribeHint(snapshot.Phase);
+        if (CanDiscardTile)
+            PhaseHint = NowhereToPlaceHint;
         if (field?.IsSearchingPlacements == true)
             PhaseHint = "Ищем места для плитки…";
         Steps = IsFinished ? [] : [.. Enumerable.Range(1, 3).Select(number => new PhaseStep(number, number <= PhaseNumber, number == PhaseNumber))];
@@ -48,22 +55,6 @@ public class TurnPanelViewModel
     public bool CanSkipMeeple => _snapshot.Phase == TurnPhase.PlaceMeeple;
     public bool CanEndTurn => _snapshot.Phase == TurnPhase.PassTurn;
     public bool CanDiscardTile { get; }
-
-    private static string DescribePhase(TurnPhase phase) => phase switch
-    {
-        TurnPhase.PlaceTile => "Выложить плитку",
-        TurnPhase.PlaceMeeple => "Поставить или пропустить фигурку",
-        TurnPhase.PassTurn => "Начислить очки и передать ход",
-        _ => "партия завершена"
-    };
-
-    private static string DescribeHint(TurnPhase phase) => phase switch
-    {
-        TurnPhase.PlaceTile => "Поверни плитку и выбери место",
-        TurnPhase.PlaceMeeple => "Фигурку можно поставить или пропустить",
-        TurnPhase.PassTurn => "Очки начислятся, и ход перейдёт дальше",
-        _ => string.Empty
-    };
 }
 
 public sealed record PhaseStep(int Number, bool IsReached, bool IsCurrent);

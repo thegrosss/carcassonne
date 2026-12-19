@@ -13,23 +13,15 @@ public sealed class GameSession(GameState state)
     public GameActionResult PlaceTile(TilePlacement placement) => Run(() => State.PlaceTile(placement).Message);
     public GameActionResult PlaceMeeple(FeatureSegmentRef segment) => Run(() => State.PlaceMeeple(segment).Message);
 
-    public GameActionResult DiscardTile() => Run(() =>
-    {
-        State.DiscardTile();
-        return null;
-    });
+    public GameActionResult DiscardTile() => Run(State.DiscardTile);
+    public GameActionResult SkipMeeple() => Run(State.SkipMeeple);
+    public GameActionResult PassTurn() => Run(State.PassTurn, scored: true);
 
-    public GameActionResult SkipMeeple() => Run(() =>
+    private GameActionResult Run(Action action, bool scored = false) => Run(() =>
     {
-        State.SkipMeeple();
+        action();
         return null;
-    });
-
-    public GameActionResult PassTurn() => Run(() =>
-    {
-        State.PassTurn();
-        return null;
-    }, scored: true);
+    }, scored);
 
     // Интерфейс получает сообщение об ошибке, даже когда ядро отклоняет весь ход.
     private GameActionResult Run(Func<string?> action, bool scored = false)
@@ -47,10 +39,10 @@ public sealed class GameSession(GameState state)
 
     public Task<IReadOnlyList<TilePlacement>> FindLegalPlacementsAsync(CancellationToken cancellationToken = default)
     {
-        var snapshot = Snapshot();
-        return snapshot.CurrentTile is null
-            ? Task.FromResult<IReadOnlyList<TilePlacement>>([])
-            : Task.Run(snapshot.FindLegalPlacements, cancellationToken);
-    }
+        if (State.CurrentTile is not { } tile)
+            return Task.FromResult<IReadOnlyList<TilePlacement>>([]);
 
+        var board = new GameBoard(State.Board);
+        return Task.Run(() => board.FindLegalPlacements(tile), cancellationToken);
+    }
 }

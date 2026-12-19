@@ -30,9 +30,9 @@ public class GameScreenViewModel : ScreenViewModel
         Field = PrepareField(snapshot, selection);
         Panel = new TurnPanelViewModel(players, snapshot, Field);
         Field.Redraw += OnSelectionChanged;
-        Save = saveFile is null
-            ? ReactiveCommand.Create(() => { }, Signal.Return(false))
-            : ReactiveCommand.CreateFromTask(() => SaveGameAsync(saveFile));
+        Save = ReactiveCommand.CreateFromTask(
+            () => saveFile is null ? Task.CompletedTask : SaveGameAsync(saveFile),
+            Signal.Return(saveFile is not null));
         Back = ReactiveCommand.Create(back, this.WhenAnyValue(screen => screen.CanGoBack));
 
         PlaceMeeple = ReactiveCommand.Create(PlaceSelectedMeeple, this.WhenAnyValue(screen => screen.CanPlaceMeeple));
@@ -128,14 +128,17 @@ public class GameScreenViewModel : ScreenViewModel
 
         this.RaisePropertyChanged(nameof(Panel));
         this.RaisePropertyChanged(nameof(Field));
-        OnSelectionChanged();
         this.RaisePropertyChanged(nameof(CanSkipMeeple));
         this.RaisePropertyChanged(nameof(CanEndTurn));
         this.RaisePropertyChanged(nameof(CanDiscardTile));
-        Refreshed?.Invoke();
+        OnSelectionChanged();
     }
 
-    private void OnSelectionChanged() => this.RaisePropertyChanged(nameof(CanPlaceMeeple));
+    private void OnSelectionChanged()
+    {
+        this.RaisePropertyChanged(nameof(CanPlaceMeeple));
+        Refreshed?.Invoke();
+    }
 
     private void PlaceSelectedMeeple()
     {

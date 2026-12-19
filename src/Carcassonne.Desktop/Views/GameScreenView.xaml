@@ -3,12 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:Carcassonne.Desktop">
     <UserControl.Resources>
-        <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="Styles.xaml" />
-            </ResourceDictionary.MergedDictionaries>
-            <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
-        </ResourceDictionary>
+        <ResourceDictionary Source="Styles.xaml" />
     </UserControl.Resources>
     <Grid>
         <Grid.Background>
@@ -95,57 +90,27 @@
                                         HorizontalAlignment="Center"
                                         VerticalAlignment="Top">
                                 <TextBlock Text="{Binding Panel.PhaseHint}"
+                                           Style="{StaticResource HintTextStyle}"
                                            FontSize="16"
                                            FontWeight="Bold"
                                            Foreground="#4A3620"
                                            TextAlignment="Center"
-                                           TextWrapping="Wrap">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding HasMessage}" Value="True">
-                                                    <Setter Property="Visibility" Value="Collapsed" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
+                                           TextWrapping="Wrap" />
                                 <TextBlock Text="{Binding Field.PlacementText}"
+                                           Style="{StaticResource HintTextStyle}"
                                            FontFamily="Georgia"
                                            FontSize="13"
                                            Foreground="#4A3620"
                                            TextAlignment="Center"
                                            TextWrapping="Wrap"
-                                           Margin="0,2,0,0">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding HasMessage}" Value="True">
-                                                    <Setter Property="Visibility" Value="Collapsed" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
+                                           Margin="0,2,0,0" />
                                 <TextBlock Text="{Binding Message}"
                                            FontSize="12"
                                            Foreground="#8B2E2E"
                                            TextAlignment="Center"
                                            TextWrapping="Wrap"
-                                           Margin="0,2,0,0">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding HasMessage}" Value="True">
-                                                    <Setter Property="Visibility" Value="Visible" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
+                                           Visibility="{Binding HasMessage, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"
+                                           Margin="0,2,0,0" />
                             </StackPanel>
                         </Grid>
                     </Border>

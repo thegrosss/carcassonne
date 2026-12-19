@@ -22,12 +22,7 @@ public sealed class TileDeck(IEnumerable<TileDefinition> tiles)
     public static TileDeck Shuffled(IEnumerable<TileDefinition> tiles, int seed)
     {
         TileDefinition[] shuffled = [.. tiles];
-        var random = new Random(seed);
-        for (int i = shuffled.Length - 1; i > 0; i--)
-        {
-            int j = random.Next(i + 1);
-            (shuffled[i], shuffled[j]) = (shuffled[j], shuffled[i]);
-        }
+        new Random(seed).Shuffle(shuffled);
         return new TileDeck(shuffled);
     }
 }
