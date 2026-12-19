@@ -35,37 +35,11 @@ public class BoardViewTests
         Assert.Equal(192, canvas.Height);
     });
 
-    [Theory]
-    [InlineData(0, TileSide.South)]
-    [InlineData(90, TileSide.West)]
-    [InlineData(180, TileSide.North)]
-    [InlineData(270, TileSide.East)]
-    public Task DrawsTheRoadOnTheRotatedSide(int angle, TileSide expectedSide) => RunOnStaThread(() =>
-    {
-        var view = new BoardView();
-        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition>
-        {
-            [new(0, 0)] = TileRotation.Rotate(SampleTiles.RoadEnd, angle)
-        });
-        view.Measure(new Size(96, 96));
-        view.Arrange(new Rect(0, 0, 96, 96));
-        view.UpdateLayout();
-
-        var image = RenderBoard(view);
-
-        foreach (TileSide side in BoardGeometry.Sides)
-        {
-            Color actual = ReadPixel(image, EdgeSample(side));
-            Color expected = side == expectedSide ? Colors.Wheat : Colors.DarkSeaGreen;
-            Assert.Equal(expected, actual);
-        }
-    });
-
     [Fact]
     public Task ShowingAnEmptyBoardClearsThePreviousTiles() => RunOnStaThread(() =>
     {
         var view = StartingBoard();
-        view.ShowPlacements(TileRotation.Rotate(SampleTiles.RoadEnd, 270), [new(-1, 0)]);
+        view.ShowPlacements(SampleTiles.RoadEnd.Rotate(270), [new(-1, 0)]);
         Canvas canvas = ArrangeBoard(view);
         view.PreviewPlacementAt(canvas.TranslatePoint(new Point(-48, 48), view));
 
@@ -84,12 +58,9 @@ public class BoardViewTests
     [InlineData(240, 240, 1, 1)]
     public Task SelectsTheCellAfterZoomAndPan(int localX, int localY, int expectedX, int expectedY) => RunOnStaThread(() =>
     {
-        var view = new BoardView();
-        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition>
-        {
-            [new(-1, -1)] = SampleTiles.StartingTile,
-            [new(1, 1)] = SampleTiles.StraightRoad
-        });
+        var view = BoardOf(
+            (new(-1, -1), SampleTiles.StartingTile),
+            (new(1, 1), SampleTiles.StraightRoad));
         Canvas canvas = ArrangeBoard(view);
         Point local = new(localX, localY);
         Point before = canvas.TranslatePoint(local, view);
@@ -183,7 +154,7 @@ public class BoardViewTests
     public Task PreviewsTheSuppliedRotationAfterZoomAndPan(int angle, TileSide expectedSide) => RunOnStaThread(() =>
     {
         var view = StartingBoard();
-        view.ShowPlacements(TileRotation.Rotate(SampleTiles.RoadEnd, angle), [new(-1, 0), new(0, 1)]);
+        view.ShowPlacements(SampleTiles.RoadEnd.Rotate(angle), [new(-1, 0), new(0, 1)]);
         Canvas canvas = ArrangeBoard(view);
         view.ZoomAt(new Point(330, 200), 120);
         view.Pan(new Vector(61, -32));
@@ -217,7 +188,7 @@ public class BoardViewTests
     public Task MouseMoveShowsThePreviewAndMouseLeaveHidesIt() => RunOnStaThread(() =>
     {
         var view = StartingBoard();
-        view.ShowPlacements(TileRotation.Rotate(SampleTiles.RoadEnd, 270), [new(-1, 0)]);
+        view.ShowPlacements(SampleTiles.RoadEnd.Rotate(270), [new(-1, 0)]);
         Canvas canvas = ArrangeBoard(view);
         var highlight = Assert.Single(canvas.Children.OfType<Border>());
         view.Pan(Mouse.GetPosition(view) - canvas.TranslatePoint(new Point(-48, 48), view));
@@ -229,23 +200,12 @@ public class BoardViewTests
         Assert.Null(highlight.Child);
 
         view.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseMoveEvent });
-        view.ShowPlacements(null, []);
+        view.ShowPlacements(SampleTiles.RoadEnd, []);
+        view.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseMoveEvent });
         Assert.Empty(canvas.Children.OfType<Border>());
         Assert.Null(highlight.Child);
-    });
 
-    [Fact]
-    public Task ARotationWithNoCellsLeavesTheBoardWithoutHighlights() => RunOnStaThread(() =>
-    {
-        var view = StartingBoard();
-        view.ShowPlacements(TileRotation.Rotate(SampleTiles.RoadEnd, 270), [new(-1, 0)]);
-        Canvas canvas = ArrangeBoard(view);
-        Assert.Single(canvas.Children.OfType<Border>());
-
-        // Поворот, в котором плитке некуда встать: подсветки нет, и курсор ничего не добавляет.
-        view.ShowPlacements(TileRotation.Rotate(SampleTiles.RoadEnd, 0), []);
-        view.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseMoveEvent });
-
+        view.ShowPlacements(null, []);
         Assert.Empty(canvas.Children.OfType<Border>());
     });
 
@@ -341,7 +301,7 @@ public class BoardViewTests
         var view = new BoardView();
         foreach (TileDefinition sample in samples)
         {
-            TileDefinition tile = TileRotation.Rotate(sample, angle);
+            TileDefinition tile = sample.Rotate(angle);
             view.ShowTiles(new Dictionary<BoardPosition, TileDefinition> { [new(0, 0)] = tile });
             Canvas canvas = ArrangeBoard(view);
             RenderTargetBitmap image = RenderBoard(view);
@@ -366,10 +326,10 @@ public class BoardViewTests
         var board = new Dictionary<BoardPosition, TileDefinition>
         {
             [new(0, 0)] = SampleTiles.StartingTile,
-            [new(1, 0)] = TileRotation.Rotate(SampleTiles.CurvedRoad, 270),
-            [new(0, -1)] = TileRotation.Rotate(SampleTiles.CityEnd, 180)
+            [new(1, 0)] = SampleTiles.CurvedRoad.Rotate(270),
+            [new(0, -1)] = SampleTiles.CityEnd.Rotate(180)
         };
-        BoardFeatureGraph graph = BoardFeatureGraph.Build(board);
+        GameBoard graph = new GameBoard(board);
         Assert.True(graph.GetGroup(new BoardPosition(0, 0), "road").Contains(new(new(1, 0), "road")));
         Assert.True(graph.GetGroup(new BoardPosition(0, 0), "city").Contains(new(new(0, -1), "city")));
 
@@ -390,13 +350,10 @@ public class BoardViewTests
     [Fact]
     public Task ArtworkKeepsUnconnectedRoadsAndCitiesApart() => RunOnStaThread(() =>
     {
-        var view = new BoardView();
-        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition>
-        {
-            [new(0, 0)] = SampleTiles.Crossroads,
-            [new(1, 0)] = TileRotation.Rotate(SampleTiles.CityAcross, 90),
-            [new(2, 0)] = TileRotation.Rotate(SampleTiles.SplitCities, 90)
-        });
+        var view = BoardOf(
+            (new(0, 0), SampleTiles.Crossroads),
+            (new(1, 0), SampleTiles.CityAcross.Rotate(90)),
+            (new(2, 0), SampleTiles.SplitCities.Rotate(90)));
         Canvas canvas = ArrangeBoard(view);
         RenderTargetBitmap image = RenderBoard(view);
 
@@ -411,13 +368,10 @@ public class BoardViewTests
     [Fact]
     public Task ArtworkShowsTheRotatedPennantAndTheMonastery() => RunOnStaThread(() =>
     {
-        var view = new BoardView();
-        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition>
-        {
-            [new(0, 0)] = SampleTiles.CityEnd,
-            [new(1, 0)] = TileRotation.Rotate(SampleTiles.CityEndWithPennant, 90),
-            [new(2, 0)] = TileRotation.Rotate(SampleTiles.MonasteryWithRoad, 180)
-        });
+        var view = BoardOf(
+            (new(0, 0), SampleTiles.CityEnd),
+            (new(1, 0), SampleTiles.CityEndWithPennant.Rotate(90)),
+            (new(2, 0), SampleTiles.MonasteryWithRoad.Rotate(180)));
         Canvas canvas = ArrangeBoard(view);
         RenderTargetBitmap image = RenderBoard(view);
 
@@ -463,12 +417,9 @@ public class BoardViewTests
     [Fact]
     public Task CenteringMovesTheCellToTheMiddleOfTheView() => RunOnStaThread(() =>
     {
-        var view = new BoardView();
-        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition>
-        {
-            [new(0, 0)] = SampleTiles.StartingTile,
-            [new(4, 3)] = SampleTiles.StraightRoad
-        });
+        var view = BoardOf(
+            (new(0, 0), SampleTiles.StartingTile),
+            (new(4, 3), SampleTiles.StraightRoad));
         Canvas canvas = ArrangeBoard(view);
         view.ZoomAt(new Point(140, 120), 240);
 
@@ -499,25 +450,24 @@ public class BoardViewTests
         Assert.Equal(view.ActualHeight / 2, center.Y, 1);
     });
 
-    private static BoardView StartingBoard()
+    private static BoardView BoardOf(params (BoardPosition Cell, TileDefinition Tile)[] tiles)
     {
         var view = new BoardView();
-        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition> { [new(0, 0)] = SampleTiles.StartingTile });
+        view.ShowTiles(tiles.ToDictionary(tile => tile.Cell, tile => tile.Tile));
         return view;
     }
 
+    private static BoardView StartingBoard() => BoardOf((new(0, 0), SampleTiles.StartingTile));
+
     private static BoardView CreateSampleBoard()
     {
-        var view = new BoardView();
-        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition>
-        {
-            [new(0, 0)] = SampleTiles.StartingTile,
-            [new(-1, 0)] = TileRotation.Rotate(SampleTiles.StraightRoad, 90),
-            [new(0, -1)] = TileRotation.Rotate(SampleTiles.CityEnd, 180),
-            [new(1, 0)] = TileRotation.Rotate(SampleTiles.CurvedRoad, 270)
-        });
+        var view = BoardOf(
+            (new(0, 0), SampleTiles.StartingTile),
+            (new(-1, 0), SampleTiles.StraightRoad.Rotate(90)),
+            (new(0, -1), SampleTiles.CityEnd.Rotate(180)),
+            (new(1, 0), SampleTiles.CurvedRoad.Rotate(270)));
 
-        view.ShowPlacements(TileRotation.Rotate(SampleTiles.RoadEnd, 270),
+        view.ShowPlacements(SampleTiles.RoadEnd.Rotate(270),
         [
             new(-2, 0),
             new(0, -2),

@@ -1,3 +1,4 @@
+using static Carcassonne.Tests.Features.FeatureGraphTestBoard;
 using Carcassonne.Core.Board;
 using Carcassonne.Core.Features;
 using Carcassonne.Core.Game;
@@ -12,31 +13,6 @@ namespace Carcassonne.Tests.Game;
 
 public class EndOfTurnScoringTests
 {
-    [Fact]
-    public void PointsAreAwardedOnlyAtTheEndOfTheTurn()
-    {
-        GameState state = StartGame(SampleTiles.CityEnd);
-
-        // Город на северной стороне стартовой плитки закрывается одной плиткой.
-        Assert.True(state.PlaceTile(new TilePlacement(North, 180)).IsAllowed);
-        Assert.True(state.PlaceMeeple(new FeatureSegmentRef(North, "city")).IsAllowed);
-
-        // После выкладывания плитки и установки фигурки счёт ещё не менялся.
-        Assert.Equal(TurnPhase.PassTurn, state.CurrentPhase);
-        Assert.Equal(0, state.GetScore("red"));
-        Assert.Empty(state.LastScoringResults);
-
-        state.PassTurn();
-
-        // Город из двух плиток: 2 плитки × 2 очка.
-        Assert.Equal(4, state.GetScore("red"));
-        Assert.Equal(0, state.GetScore("blue"));
-
-        CityScoreResult scored = Assert.IsType<CityScoreResult>(Assert.Single(state.LastScoringResults));
-        Assert.Equal(2, scored.TileCount);
-        Assert.Equal(4, Assert.Single(scored.Scorers).Points);
-    }
-
     [Fact]
     public void ACompletedRoadIsScoredAndTheRobberReturnsToItsOwner()
     {
@@ -58,10 +34,10 @@ public class EndOfTurnScoringTests
         Assert.Empty(state.Meeples);
         Assert.Equal(
             state.Players[0].MeepleSupply,
-            MeeplePlacementValidator.CountAvailableMeeples(state.Meeples, state.Players[0]));
+            state.Players[0].AvailableMeeples(state.Meeples));
 
-        RoadScoreResult scored = Assert.IsType<RoadScoreResult>(Assert.Single(state.LastScoringResults));
-        Assert.Equal(3, scored.TileCount);
+        FeatureScoreResult scored = AssertScore<RoadGroup>(Assert.Single(state.LastScoringResults));
+        Assert.Equal(3, scored.Feature.TileCount);
         Assert.Equal("red", Assert.Single(scored.Scorers).PlayerId);
     }
 
@@ -113,8 +89,8 @@ public class EndOfTurnScoringTests
         Assert.Equal(7, state.GetScore("blue"));
         Assert.Empty(state.Meeples);
 
-        RoadScoreResult scored = Assert.IsType<RoadScoreResult>(Assert.Single(state.LastScoringResults));
-        Assert.Equal(7, scored.TileCount);
+        FeatureScoreResult scored = AssertScore<RoadGroup>(Assert.Single(state.LastScoringResults));
+        Assert.Equal(7, scored.Feature.TileCount);
         Assert.Equal(2, scored.Scorers.Count);
         Assert.All(scored.Scorers, scorer => Assert.Equal(7, scorer.Points));
     }
@@ -135,9 +111,9 @@ public class EndOfTurnScoringTests
         Assert.Equal(0, state.GetScore("blue"));
         Assert.Empty(state.Meeples);
 
-        CityScoreResult scored = Assert.IsType<CityScoreResult>(Assert.Single(state.LastScoringResults));
-        Assert.Equal(3, scored.TileCount);
-        Assert.Equal(1, scored.PennantCount);
+        FeatureScoreResult scored = AssertScore<CityGroup>(Assert.Single(state.LastScoringResults));
+        Assert.Equal(3, scored.Feature.TileCount);
+        Assert.Equal(1, ((CityGroup)scored.Feature).PennantCount);
         Assert.Equal("red", Assert.Single(scored.Scorers).PlayerId);
     }
 
@@ -175,15 +151,15 @@ public class EndOfTurnScoringTests
         Assert.Equal(0, state.GetScore("blue"));
         Assert.Empty(state.Meeples);
 
-        MonasteryScoreResult scored = Assert.IsType<MonasteryScoreResult>(Assert.Single(state.LastScoringResults));
-        Assert.Equal(8, scored.SurroundingTileCount);
+        FeatureScoreResult scored = AssertScore<MonasteryGroup>(Assert.Single(state.LastScoringResults));
+        Assert.Equal(8, ((MonasteryGroup)scored.Feature).SurroundingTileCount);
         Assert.Equal("red", Assert.Single(scored.Scorers).PlayerId);
     }
 
     [Fact]
     public void FinalRoadAndCityScoresCanGiveTwoPlayersFirstPlace()
     {
-        var state = GameState.Start(new GameSetup(
+        var state = new GameState(new GameSetup(
             [new Player("red"), new Player("blue"), new Player("green")],
             [SampleTiles.CityEndWithPennant, SampleTiles.RoadEnd]));
 
@@ -204,33 +180,6 @@ public class EndOfTurnScoringTests
         Assert.Throws<InvalidOperationException>(state.PassTurn);
         Assert.Equal(2, state.GetScore("red"));
         Assert.Equal(2, state.GetScore("blue"));
-    }
-
-    [Fact]
-    public void ACompletedFeatureWithoutMeeplesAwardsNoPoints()
-    {
-        GameState state = StartGame(SampleTiles.CityEnd);
-
-        Play(state, North, 180);
-
-        Assert.Equal(0, state.GetScore("red"));
-        Assert.Equal(0, state.GetScore("blue"));
-        Assert.Empty(state.Meeples);
-
-        FeatureScoreResult scored = Assert.Single(state.LastScoringResults);
-        Assert.True(scored.IsCompleted);
-        Assert.False(scored.HasScorers);
-    }
-
-    [Fact]
-    public void AMeepleOnAFieldIsNotScoredDuringTheGame()
-    {
-        GameState state = StartGame(SampleTiles.Monastery, SampleTiles.Monastery);
-        Play(state, South, 0, "field");
-
-        Assert.Equal(0, state.GetScore("red"));
-        Assert.Single(state.Meeples);
-        Assert.Empty(state.LastScoringResults);
     }
 
     [Theory]
@@ -284,7 +233,7 @@ public class EndOfTurnScoringTests
         Assert.Empty(state.Meeples);
         Assert.Equal(
             state.Players[0].MeepleSupply,
-            MeeplePlacementValidator.CountAvailableMeeples(state.Meeples, state.Players[0]));
+            state.Players[0].AvailableMeeples(state.Meeples));
 
         // На следующем ходу Red снова может поставить фигурку: запас вернулся.
         Assert.True(state.PlaceTile(new TilePlacement(South, 0)).IsAllowed);

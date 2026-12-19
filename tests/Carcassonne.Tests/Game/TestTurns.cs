@@ -17,7 +17,7 @@ internal static class TestTurns
     internal const int RoadToWest = 90;
 
     internal static GameState StartGame(params TileDefinition[] tiles) =>
-        GameState.Start(new GameSetup([new Player("red"), new Player("blue")], tiles));
+        new GameState(new GameSetup([new Player("red"), new Player("blue")], tiles));
 
     internal static GameSession Session(params TileDefinition[] tiles) => new(StartGame(tiles));
 
@@ -34,8 +34,8 @@ internal static class TestTurns
     internal static string[] DrawAll(TileDeck deck)
     {
         var drawn = new List<string>();
-        while (deck.TryDraw(out TileDefinition? tile))
-            drawn.Add(tile.Id);
+        while (!deck.IsEmpty)
+            drawn.Add(deck.Draw().Id);
 
         return [.. drawn];
     }

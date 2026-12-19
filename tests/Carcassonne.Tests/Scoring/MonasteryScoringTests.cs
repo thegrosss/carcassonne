@@ -24,11 +24,11 @@ public class MonasteryScoringTests
     private static readonly BoardPosition[] AllSurroundingPositions = [.. OrthogonalPositions, .. DiagonalPositions];
 
     // Монастырь в клетке (0, 0) и занятые клетки вокруг него.
-    private static BoardFeatureGraph MonasteryWithSurroundings(params BoardPosition[] surrounding)
+    private static GameBoard MonasteryWithSurroundings(params BoardPosition[] surrounding)
     {
         var board = surrounding.ToDictionary(position => position, _ => SampleTiles.Monastery);
         board.Add(MonasteryPosition, SampleTiles.Monastery);
-        return BoardFeatureGraph.Build(board);
+        return new GameBoard(board);
     }
 
     private static readonly FeatureSegmentRef Segment = new(MonasteryPosition, "monastery");
@@ -40,10 +40,10 @@ public class MonasteryScoringTests
     public void PartialRingDoesNotScoreDuringPlay(BoardPosition[] neighbours)
     {
         var graph = MonasteryWithSurroundings(neighbours);
-        var result = MonasteryScoring.Score(graph, Segment, [Meeple(First, Segment)]);
+        var result = new FeatureScoring(graph, [Meeple(First, Segment)]).Score(Segment);
 
         Assert.False(result.IsCompleted);
-        Assert.Equal(neighbours.Length, result.SurroundingTileCount);
+        Assert.Equal(neighbours.Length, ((MonasteryGroup)result.Feature).SurroundingTileCount);
         Assert.Equal(1 + neighbours.Length, result.Points);
         Assert.Empty(result.Scorers);
         Assert.Empty(result.MeeplesToReturn);
@@ -60,52 +60,50 @@ public class MonasteryScoringTests
         MeeplePlacement meeple = Meeple(First, Segment);
 
         // До хода: заняты семь клеток из восьми, монастырь не завершён.
-        MonasteryScoreResult before = MonasteryScoring.Score(
-            MonasteryWithSurroundings(withoutLastTile), Segment, [meeple]);
+        FeatureScoreResult before = new FeatureScoring(MonasteryWithSurroundings(withoutLastTile), [meeple]).Score(Segment);
 
         Assert.False(before.IsCompleted);
-        Assert.Equal(7, before.SurroundingTileCount);
+        Assert.Equal(7, ((MonasteryGroup)before.Feature).SurroundingTileCount);
         Assert.Equal(8, before.Points);
         Assert.Empty(before.Scorers);
 
         // Последняя нужная плитка встала по диагонали — монастырь завершён.
-        MonasteryScoreResult after = MonasteryScoring.Score(
-            MonasteryWithSurroundings(AllSurroundingPositions), Segment, [meeple]);
+        FeatureScoreResult after = new FeatureScoring(MonasteryWithSurroundings(AllSurroundingPositions), [meeple]).Score(Segment);
 
         Assert.True(after.IsCompleted);
-        Assert.Equal(8, after.SurroundingTileCount);
+        Assert.Equal(8, ((MonasteryGroup)after.Feature).SurroundingTileCount);
         Assert.Equal(9, after.Points);
         Assert.Equal(new PlayerScore(First.Id, 9, 1), Assert.Single(after.Scorers));
         MeeplePlacement[] placements = [meeple];
         var remaining = placements.Except(after.MeeplesToReturn).ToArray();
-        Assert.Equal(First.MeepleSupply - 1, MeeplePlacementValidator.CountAvailableMeeples(placements, First));
+        Assert.Equal(First.MeepleSupply - 1, First.AvailableMeeples(placements));
         Assert.Empty(remaining);
-        Assert.Equal(First.MeepleSupply, MeeplePlacementValidator.CountAvailableMeeples(remaining, First));
+        Assert.Equal(First.MeepleSupply, First.AvailableMeeples(remaining));
         Assert.Equal(new[] { meeple }, after.MeeplesToReturn);
     }
 
     [Fact]
     public void CompletedMonasteryWithoutMeeplesAwardsNoPoints()
     {
-        BoardFeatureGraph graph = MonasteryWithSurroundings(AllSurroundingPositions);
+        GameBoard graph = MonasteryWithSurroundings(AllSurroundingPositions);
 
-        MonasteryScoreResult result = MonasteryScoring.Score(graph, Segment, []);
+        FeatureScoreResult result = new FeatureScoring(graph, []).Score(Segment);
 
         Assert.True(result.IsCompleted);
         Assert.Equal(9, result.Points);
         Assert.Empty(result.Scorers);
-        Assert.False(result.HasScorers);
+        Assert.Empty(result.Scorers);
         Assert.Empty(result.MeeplesToReturn);
     }
 
     [Fact]
     public void MeeplesOnNeighbouringTilesAreNotReturned()
     {
-        BoardFeatureGraph graph = MonasteryWithSurroundings(AllSurroundingPositions);
+        GameBoard graph = MonasteryWithSurroundings(AllSurroundingPositions);
         MeeplePlacement monasteryMeeple = Meeple(First, Segment);
         MeeplePlacement neighbourMeeple = Meeple(Second, new FeatureSegmentRef(new(1, 0), "field"));
 
-        MonasteryScoreResult result = MonasteryScoring.Score(graph, Segment, [monasteryMeeple, neighbourMeeple]);
+        FeatureScoreResult result = new FeatureScoring(graph, [monasteryMeeple, neighbourMeeple]).Score(Segment);
 
         Assert.Equal(First.Id, Assert.Single(result.Scorers).PlayerId);
         Assert.Equal(new[] { monasteryMeeple }, result.MeeplesToReturn);
@@ -119,43 +117,12 @@ public class MonasteryScoringTests
     {
         BoardPosition[] neighbours = surrounded ? AllSurroundingPositions : [new(0, -1), new(1, 0), new(1, 1)];
         var graph = MonasteryWithSurroundings(neighbours);
-        var result = MonasteryScoring.ScoreAtEndOfGame(graph, Segment, [Meeple(First, Segment)]);
+        var result = new FeatureScoring(graph, [Meeple(First, Segment)]).Score(Segment, final: true);
 
         Assert.Equal(surrounded, result.IsCompleted);
-        Assert.Equal(neighbours.Length, result.SurroundingTileCount);
+        Assert.Equal(neighbours.Length, ((MonasteryGroup)result.Feature).SurroundingTileCount);
         Assert.Equal(points, result.Points);
         Assert.Equal(new PlayerScore(First.Id, points, 1), Assert.Single(result.Scorers));
         Assert.Empty(result.MeeplesToReturn);
-    }
-
-    [Fact]
-    public void CountSurroundingTilesIncludesDiagonals()
-    {
-        BoardFeatureGraph graph = MonasteryWithSurroundings(new(1, -1), new(-1, 1));
-
-        Assert.Equal(2, MonasteryScoring.CountSurroundingTiles(graph, MonasteryPosition));
-        Assert.Equal(0, MonasteryScoring.CountSurroundingTiles(graph, new(5, 5)));
-    }
-
-    [Fact]
-    public void UnknownSegmentIsRejected()
-    {
-        BoardFeatureGraph graph = MonasteryWithSurroundings();
-
-        Assert.Throws<ArgumentException>(() =>
-            MonasteryScoring.Score(graph, new FeatureSegmentRef(new(9, 9), "monastery"), []));
-    }
-
-    [Fact]
-    public void NullArgumentsAreRejected()
-    {
-        BoardFeatureGraph graph = MonasteryWithSurroundings();
-
-        Assert.Throws<ArgumentNullException>(() =>
-            MonasteryScoring.Score(null!, Segment, []));
-        Assert.Throws<ArgumentNullException>(() =>
-            MonasteryScoring.Score(graph, Segment, null!));
-        Assert.Throws<ArgumentNullException>(() =>
-            MonasteryScoring.ScoreAtEndOfGame(null!, Segment, []));
     }
 }

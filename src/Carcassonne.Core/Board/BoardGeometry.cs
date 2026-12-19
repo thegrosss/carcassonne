@@ -8,7 +8,7 @@ public static class BoardGeometry
 {
     // Порядок обхода сторон по часовой стрелке, начиная с севера.
     public static IReadOnlyList<TileSide> Sides { get; } =
-        Array.AsReadOnly(new[] { TileSide.North, TileSide.East, TileSide.South, TileSide.West });
+        [TileSide.North, TileSide.East, TileSide.South, TileSide.West];
 
     public static TileSide Opposite(TileSide side) => side switch
     {

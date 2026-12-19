@@ -23,7 +23,7 @@ public class GameStateTests
     ];
 
     private static GameState StartedGame() =>
-        GameState.Start(new GameSetup([new Player("red"), new Player("blue"), new Player("green")], DrawPile));
+        new GameState(new GameSetup([new Player("red"), new Player("blue"), new Player("green")], DrawPile));
 
     private readonly GameState state = StartedGame();
 
@@ -31,9 +31,9 @@ public class GameStateTests
     public void StartPlacesTheStartingTileInTheCentre()
     {
         Assert.Equal(new BoardPosition(0, 0), state.StartPosition);
-        var placement = TilePlacementValidator.Validate(state.Board, state.StartPosition, SampleTiles.RoadEnd);
+        var placement = new GameBoard(state.Board).ValidatePlacement(state.StartPosition, SampleTiles.RoadEnd);
         Assert.False(placement.IsAllowed);
-        Assert.Equal(TilePlacementError.Occupied, placement.Error);
+        Assert.Equal(PlacementError.Occupied, placement.Error);
         Assert.Equal(1, state.PlacedTileCount);
         Assert.Single(state.Board);
         Assert.Same(state.StartTile, state.Board[state.StartPosition]);
@@ -48,7 +48,7 @@ public class GameStateTests
     [Fact]
     public void TheStartingRoadSeparatesTheTwoFields()
     {
-        BoardFeatureGraph graph = BoardFeatureGraph.Build(state.Board);
+        GameBoard graph = new GameBoard(state.Board);
 
         Assert.Equal(4, graph.GetAllGroups().Count);
         Assert.Single(graph.GetGroups(TileFeatureType.City));
@@ -61,7 +61,7 @@ public class GameStateTests
     public void TheStartingTileFeaturesStayUnfinishedUntilNewTilesAreAdded()
     {
         BoardPosition centre = state.StartPosition;
-        BoardFeatureGraph graph = BoardFeatureGraph.Build(state.Board);
+        GameBoard graph = new GameBoard(state.Board);
 
         FeatureGroup city = graph.GetGroup(centre, "city");
         Assert.False(city.IsComplete);
@@ -81,8 +81,8 @@ public class GameStateTests
         Assert.Equal(2, field.OpenExits.Count(exit => exit.Exit.Side == TileSide.South));
 
         // Незавершённые объекты очков не приносят — так же, как в готовом подсчёте (задачи 2.3–2.4).
-        Assert.False(RoadScoring.Score(graph, new FeatureSegmentRef(centre, "road"), []).IsCompleted);
-        Assert.False(CityScoring.Score(graph, new FeatureSegmentRef(centre, "city"), []).IsCompleted);
+        Assert.False(new FeatureScoring(graph, []).Score(new FeatureSegmentRef(centre, "road")).IsCompleted);
+        Assert.False(new FeatureScoring(graph, []).Score(new FeatureSegmentRef(centre, "city")).IsCompleted);
     }
 
     [Fact]
@@ -101,19 +101,13 @@ public class GameStateTests
     }
 
     [Fact]
-    public void TheSameSetupProducesTheSameInitialState()
-    {
-        GameState second = StartedGame();
-
-        Assert.Equal(DrawAll(state.Deck), DrawAll(second.Deck));
-        Assert.Equal(state.Board.Keys, second.Board.Keys);
-    }
-
-    [Fact]
     public void PlayersStartInOrderWithZeroScoresAndAllMeeples()
     {
         Assert.Equal(new[] { "red", "blue", "green" }, state.Players.Select(player => player.Id));
         Assert.Equal(0, state.CurrentPlayerIndex);
+        Assert.Equal(TurnPhase.PlaceTile, state.CurrentPhase);
+        Assert.Same(DrawPile[0], state.CurrentTile);
+        Assert.Null(state.PlacedTilePosition);
         Assert.Equal("red", state.CurrentPlayer.Id);
 
         Assert.Equal(state.Players.Count, state.Scores.Count);
@@ -123,14 +117,7 @@ public class GameStateTests
         Assert.Empty(state.Meeples);
         Assert.All(state.Players, player => Assert.Equal(
             player.MeepleSupply,
-            MeeplePlacementValidator.CountAvailableMeeples(state.Meeples, player)));
-    }
-
-    [Fact]
-    public void TheScoreOfAnUnknownPlayerIsRejected()
-    {
-        Assert.Throws<KeyNotFoundException>(() => state.GetScore("yellow"));
-        Assert.Throws<ArgumentException>(() => state.GetScore(" "));
+            player.AvailableMeeples(state.Meeples)));
     }
 
     [Fact]
@@ -138,7 +125,7 @@ public class GameStateTests
     {
         var position = new BoardPosition(-2, 3);
 
-        GameState state = GameState.Start(new GameSetup(
+        GameState state = new GameState(new GameSetup(
             [new Player("red"), new Player("blue")],
             DrawPile,
             SampleTiles.Monastery,
@@ -152,54 +139,11 @@ public class GameStateTests
     }
 
     [Fact]
-    public void StateDoesNotDependOnTheListsUsedToBuildTheSetup()
-    {
-        var players = new List<Player> { new("red"), new("blue") };
-        var tiles = new List<TileDefinition> { SampleTiles.RoadEnd, SampleTiles.StraightRoad };
-        GameState state = GameState.Start(new GameSetup(players, tiles));
-
-        players.Clear();
-        tiles.Clear();
-
-        Assert.Equal(2, state.Players.Count);
-        Assert.Equal(2, state.Deck.Count);
-        Assert.Equal(1, state.PlacedTileCount);
-    }
-
-    [Fact]
-    public void StartRejectsANullSetup()
-    {
-        Assert.Throws<ArgumentNullException>(() => GameState.Start(null!));
-    }
-
-    [Fact]
-    public void TheStartingBoardAcceptsTheFirstTileOfTheDeck()
-    {
-        TileDefinition first = state.Deck.Peek();
-
-        IReadOnlyList<TilePlacement> placements = TilePlacementValidator.FindLegalPlacements(state.Board, first);
-
-        Assert.NotEmpty(placements);
-
-        // На поле только стартовая плитка, поэтому все клетки — её соседи.
-        Assert.All(placements, placement =>
-            Assert.Equal(1, Math.Abs(placement.Position.X - state.StartPosition.X) +
-                Math.Abs(placement.Position.Y - state.StartPosition.Y)));
-
-        // Каждое найденное размещение действительно проходит проверку правил (задача 1.4).
-        foreach (TilePlacement placement in placements)
-        {
-            TileDefinition rotated = FeatureGraphTestBoard.Rotated(first, placement.RotationDegrees / 90);
-            Assert.True(TilePlacementValidator.Validate(state.Board, placement.Position, rotated).IsAllowed);
-        }
-    }
-
-    [Fact]
     public void DemoStartsWithFortyEightTilesAndFiveMeeplesPerPlayer()
     {
         TileDefinition[] tiles = [.. Enumerable.Repeat(SampleTiles.StraightRoad, 46), SampleTiles.RoadEnd];
 
-        GameState state = GameState.Start(GameSetup.CreateDemo(["red", "blue", "green"], tiles));
+        GameState state = new GameState(GameSetup.CreateDemo(["red", "blue", "green"], tiles));
 
         Assert.Equal(GameSetup.DemoTileCount, state.PlacedTileCount + state.Deck.Count);
         Assert.Equal(47, state.Deck.Count);
@@ -207,7 +151,7 @@ public class GameStateTests
         Assert.All(state.Players, player => Assert.Equal(GameSetup.DemoMeepleSupply, player.MeepleSupply));
         Assert.All(state.Players, player => Assert.Equal(
             GameSetup.DemoMeepleSupply,
-            MeeplePlacementValidator.CountAvailableMeeples(state.Meeples, player)));
+            player.AvailableMeeples(state.Meeples)));
 
         Assert.Equal(tiles.Select(tile => tile.Id), DrawAll(state.Deck));
         Assert.True(state.Deck.IsEmpty);

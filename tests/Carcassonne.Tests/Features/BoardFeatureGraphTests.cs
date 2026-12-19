@@ -13,7 +13,7 @@ public class BoardFeatureGraphTests
     [Fact]
     public void FieldsOnTheSameSideOfTheRoadStayConnectedAcrossTiles()
     {
-        BoardFeatureGraph graph = Graph(
+        GameBoard graph = Graph(
             (new(0, 0), SampleTiles.StraightRoad),
             (new(0, -1), SampleTiles.StraightRoad));
 
@@ -40,7 +40,7 @@ public class BoardFeatureGraphTests
     [Fact]
     public void TwoFieldsOnOneTileAreNotMerged()
     {
-        BoardFeatureGraph graph = Graph(
+        GameBoard graph = Graph(
             (new(0, 0), SampleTiles.StraightRoad));
 
         FeatureGroup west = graph.GetGroup(new(new(0, 0), "west-field"));
@@ -55,7 +55,7 @@ public class BoardFeatureGraphTests
     [Fact]
     public void CitySegmentsConnectAcrossTilesByMatchingExits()
     {
-        BoardFeatureGraph graph = Graph(
+        GameBoard graph = Graph(
             (new(0, 0), SampleTiles.SplitCities),
             (new(0, -1), SampleTiles.SplitCities));
 
@@ -73,7 +73,7 @@ public class BoardFeatureGraphTests
     [Fact]
     public void GetAllGroupsPartitionsEverySegmentOfTheBoard()
     {
-        BoardFeatureGraph graph = Graph(
+        GameBoard graph = Graph(
             (new(0, 0), SampleTiles.Crossroads));
 
         IReadOnlyList<FeatureGroup> groups = graph.GetAllGroups();
@@ -89,7 +89,7 @@ public class BoardFeatureGraphTests
     [Fact]
     public void GetGroupsAtReturnsEveryObjectOfATile()
     {
-        BoardFeatureGraph graph = Graph(
+        GameBoard graph = Graph(
             (new(0, 0), SampleTiles.Crossroads));
 
         IReadOnlyList<FeatureGroup> groups = graph.GetGroupsAt(new BoardPosition(0, 0));
@@ -108,7 +108,7 @@ public class BoardFeatureGraphTests
     [Fact]
     public void GetAllGroupsIncludesGroupsFoundEarlierByGetGroup()
     {
-        BoardFeatureGraph graph = Graph(
+        GameBoard graph = Graph(
             (new(0, 0), SampleTiles.StraightRoad),
             (new(0, 1), SampleTiles.StraightRoad),
             (new(5, 0), SampleTiles.StraightRoad));
@@ -126,7 +126,7 @@ public class BoardFeatureGraphTests
     [Fact]
     public void EmptyBoardHasNoGroups()
     {
-        BoardFeatureGraph graph = Graph();
+        GameBoard graph = Graph();
 
         Assert.Equal(0, graph.SegmentCount);
         Assert.Empty(graph.GetAllGroups());
@@ -136,7 +136,7 @@ public class BoardFeatureGraphTests
     [Fact]
     public void OpenExitsPointAtTheSegmentTheyBelongTo()
     {
-        BoardFeatureGraph graph = Graph(
+        GameBoard graph = Graph(
             (new(0, -1), SampleTiles.RoadEnd),
             (new(0, 0), SampleTiles.StraightRoad));
 

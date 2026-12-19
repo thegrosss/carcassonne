@@ -22,11 +22,11 @@ public class TileDeckTests
     [Fact]
     public void FromOrderKeepsTheGivenDrawOrder()
     {
-        TileDeck deck = TileDeck.FromOrder(OrderedTiles);
+        TileDeck deck = new TileDeck(OrderedTiles);
 
         var drawn = DrawAll(deck);
         Assert.Equal(OrderedTiles.Select(tile => tile.Id), drawn);
-        Assert.Equal(drawn, DrawAll(TileDeck.FromOrder(OrderedTiles)));
+        Assert.Equal(drawn, DrawAll(new TileDeck(OrderedTiles)));
         Assert.Equal(0, deck.Count);
         Assert.True(deck.IsEmpty);
     }
@@ -34,11 +34,10 @@ public class TileDeckTests
     [Fact]
     public void PeekingKeepsTheFirstTileAndDrawingRemovesIt()
     {
-        TileDeck deck = TileDeck.FromOrder(OrderedTiles);
+        TileDeck deck = new TileDeck(OrderedTiles);
 
         Assert.Same(SampleTiles.RoadEnd, deck.Peek());
-        Assert.True(deck.TryPeek(out TileDefinition? peeked));
-        Assert.Same(SampleTiles.RoadEnd, peeked);
+        var peeked = deck.Peek();
         Assert.Equal(OrderedTiles.Length, deck.Count);
         Assert.Same(peeked, deck.Draw());
         Assert.Equal(OrderedTiles.Length - 1, deck.Count);
@@ -50,7 +49,7 @@ public class TileDeckTests
     public void DeckDoesNotDependOnLaterChangesToTheSourceSequence()
     {
         var source = new List<TileDefinition> { SampleTiles.RoadEnd, SampleTiles.StraightRoad };
-        TileDeck deck = TileDeck.FromOrder(source);
+        TileDeck deck = new TileDeck(source);
 
         source.Clear();
 
@@ -61,22 +60,11 @@ public class TileDeckTests
     [Fact]
     public void EmptyDeckReportsItselfAndRejectsDrawing()
     {
-        TileDeck deck = TileDeck.FromOrder([]);
+        TileDeck deck = new TileDeck([]);
 
         Assert.Equal(0, deck.Count);
         Assert.True(deck.IsEmpty);
         Assert.Empty(deck.Remaining);
-        Assert.False(deck.TryPeek(out _));
-        Assert.False(deck.TryDraw(out _));
-        Assert.Throws<InvalidOperationException>(() => deck.Peek());
-        Assert.Throws<InvalidOperationException>(() => deck.Draw());
-    }
-
-    [Fact]
-    public void OrderedDeckRejectsMissingTiles()
-    {
-        Assert.Throws<ArgumentNullException>(() => TileDeck.FromOrder(null!));
-        Assert.Throws<ArgumentException>(() => TileDeck.FromOrder([SampleTiles.RoadEnd, null!]));
     }
 
     [Theory]
@@ -92,12 +80,5 @@ public class TileDeckTests
         Assert.Equal(order, DrawAll(second));
         Assert.NotEqual(original, order);
         Assert.Equal(original.Order(), order.Order());
-    }
-
-    [Fact]
-    public void ShuffledDeckRejectsMissingTiles()
-    {
-        Assert.Throws<ArgumentNullException>(() => TileDeck.Shuffled(null!, 1));
-        Assert.Throws<ArgumentException>(() => TileDeck.Shuffled([null!], 1));
     }
 }

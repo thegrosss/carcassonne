@@ -20,37 +20,13 @@ namespace Carcassonne.Desktop.Tests;
 public class ScreenNavigationTests
 {
     [Fact]
-    public Task MainWindowStartsInTheMainMenu() => RunOnStaThread(() =>
-    {
-        var window = new MainWindow();
-        var shell = Assert.IsType<MainWindowViewModel>(window.DataContext);
-
-        Assert.IsType<MainMenuViewModel>(shell.CurrentScreen);
-        Assert.IsType<ContentControl>(window.Content);
-        window.Close();
-    });
-
-    [Theory]
-    [InlineData(typeof(MainMenuViewModel), typeof(MainMenuView))]
-    [InlineData(typeof(PlayerSetupViewModel), typeof(PlayerSetupView))]
-    [InlineData(typeof(RulesViewModel), typeof(RulesView))]
-    [InlineData(typeof(GameScreenViewModel), typeof(GameScreenView))]
-    public Task WindowResourcesMapEveryScreenToItsView(Type screen, Type view) => RunOnStaThread(() =>
-    {
-        var window = new MainWindow();
-
-        var template = Assert.IsType<DataTemplate>(window.TryFindResource(new DataTemplateKey(screen)));
-
-        Assert.IsType(view, template.LoadContent());
-        window.Close();
-    });
-
-    [Fact]
     public Task ShellRendersTheScreenChosenByNavigation() => RunOnStaThread(() =>
     {
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
         var window = new MainWindow();
         var shell = Assert.IsType<MainWindowViewModel>(window.DataContext);
         var host = Assert.IsType<ContentControl>(window.Content);
+        Assert.IsType<MainMenuViewModel>(shell.CurrentScreen);
         Arrange(host);
         Assert.Single(FindVisualChildren<MainMenuView>(host));
 
@@ -59,6 +35,15 @@ public class ScreenNavigationTests
 
         Assert.Empty(FindVisualChildren<MainMenuView>(host));
         Assert.Single(FindVisualChildren<RulesView>(host));
+
+        shell.ShowPlayerSetup();
+        Arrange(host);
+        var setup = Assert.IsType<PlayerSetupViewModel>(shell.CurrentScreen);
+        Assert.Single(FindVisualChildren<PlayerSetupView>(host));
+        setup.StartGame.Execute(null);
+        WaitForPlacements(Assert.IsType<GameScreenViewModel>(shell.CurrentScreen));
+        Arrange(host);
+        Assert.Single(FindVisualChildren<GameScreenView>(host));
         window.Close();
     });
 
@@ -194,25 +179,15 @@ public class ScreenNavigationTests
             .Single(control => ReferenceEquals(control.ItemsSource, setup.Players));
 
         Assert.Equal(3, rows.Items.Count);
+        setup.Players[0].Name = string.Empty;
+        Arrange(view);
+        Assert.False(FindVisualChildren<Button>(view).Single(button => Equals(button.Content, "Начать игру")).IsEnabled);
         Assert.Equal(
             new[] { "Добавить игрока", "Начать игру", "Назад в меню" },
             FindVisualChildren<Button>(view)
                 .Select(button => button.Content)
                 .OfType<string>()
                 .Where(content => content != "✕"));
-    });
-
-    [Fact]
-    public Task SetupViewDisablesStartWhileANameIsMissing() => RunOnStaThread(() =>
-    {
-        var setup = new PlayerSetupViewModel(new RecordingNavigator());
-        setup.Players[0].Name = string.Empty;
-        var view = new PlayerSetupView { DataContext = setup };
-        Arrange(view);
-
-        Button start = FindVisualChildren<Button>(view).Single(button => Equals(button.Content, "Начать игру"));
-
-        Assert.False(start.IsEnabled);
     });
 
     [Fact]
@@ -436,7 +411,7 @@ public class ScreenNavigationTests
     // Стартовая плитка — монастырь: вытянутому перекрёстку некуда лечь.
     private static GameScreenViewModel StuckScreen()
     {
-        GameState state = GameState.Start(new GameSetup(
+        GameState state = new GameState(new GameSetup(
             [new Player("Аня"), new Player("Боря")],
             [SampleTiles.Crossroads, SampleTiles.StraightRoad],
             SampleTiles.Monastery));

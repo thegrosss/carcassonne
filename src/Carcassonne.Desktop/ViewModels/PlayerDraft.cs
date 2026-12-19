@@ -9,7 +9,6 @@ public sealed class PlayerDraft : ReactiveObject
     private int _number;
     private string _name;
     private PlayerColorOption _color;
-    private bool _hasError;
     private string _errorHint = string.Empty;
     private bool _canRemove;
 
@@ -50,18 +49,8 @@ public sealed class PlayerDraft : ReactiveObject
     }
 
     public IReadOnlyList<ColorChoice> ColorChoices { get; }
-
-    public bool HasError
-    {
-        get => _hasError;
-        private set => this.RaiseAndSetIfChanged(ref _hasError, value);
-    }
-
-    public string ErrorHint
-    {
-        get => _errorHint;
-        private set => this.RaiseAndSetIfChanged(ref _errorHint, value);
-    }
+    public bool HasError => ErrorHint.Length > 0;
+    public string ErrorHint => _errorHint;
 
     public bool CanRemove
     {
@@ -73,7 +62,35 @@ public sealed class PlayerDraft : ReactiveObject
 
     internal void SetError(string hint)
     {
-        HasError = hint.Length > 0;
-        ErrorHint = hint;
+        this.RaiseAndSetIfChanged(ref _errorHint, hint, nameof(ErrorHint));
+        this.RaisePropertyChanged(nameof(HasError));
+    }
+}
+
+public sealed class ColorChoice : ReactiveObject
+{
+    private bool _isAvailable = true;
+    private bool _isSelected;
+
+    internal ColorChoice(PlayerColorOption option, Action select)
+    {
+        Option = option;
+        Select = ReactiveCommand.Create(select);
+    }
+
+    public PlayerColorOption Option { get; }
+
+    public ICommand Select { get; }
+
+    public bool IsAvailable
+    {
+        get => _isAvailable;
+        internal set => this.RaiseAndSetIfChanged(ref _isAvailable, value);
+    }
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        internal set => this.RaiseAndSetIfChanged(ref _isSelected, value);
     }
 }

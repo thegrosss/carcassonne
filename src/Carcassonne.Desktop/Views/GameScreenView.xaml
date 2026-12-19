@@ -313,16 +313,19 @@
                     </Button>
                     <Button Content="Поставить фигурку"
                             Command="{Binding PlaceMeeple}"
+                            IsEnabled="{Binding CanPlaceMeeple}"
                             Style="{StaticResource PlateButtonStyle}"
                             Height="52"
                             Margin="0,0,0,8" />
                     <Button Content="Пропустить фигурку"
                             Command="{Binding SkipMeeple}"
+                            IsEnabled="{Binding CanSkipMeeple}"
                             Style="{StaticResource PlateButtonStyle}"
                             Height="52"
                             Margin="0,0,0,8" />
                     <Button Content="Закончить ход"
                             Command="{Binding EndTurn}"
+                            IsEnabled="{Binding CanEndTurn}"
                             Style="{StaticResource PlateButtonStyle}"
                             Height="52" />
                 </StackPanel>

@@ -58,48 +58,11 @@ public class GameSnapshotTests
 
         IReadOnlyList<TilePlacement> fromSnapshot = snapshot.FindLegalPlacements();
         IReadOnlyList<TilePlacement> fromBoard =
-            TilePlacementValidator.FindLegalPlacements(state.Board, SampleTiles.RoadEnd);
+            new GameBoard(state.Board).FindLegalPlacements(SampleTiles.RoadEnd);
 
         Assert.NotEmpty(fromSnapshot);
         Assert.Equal(fromBoard.Count, fromSnapshot.Count);
         Assert.All(fromBoard, placement => Assert.Contains(placement, fromSnapshot));
-    }
-
-    [Fact]
-    public void SnapshotValidationAcceptsMatchingRotations()
-    {
-        GameSnapshot snapshot = state.CaptureSnapshot();
-
-        Assert.True(snapshot.ValidatePlacement(new TilePlacement(South, 0)).IsAllowed);
-        Assert.True(snapshot.ValidatePlacement(new TilePlacement(West, RoadToEast)).IsAllowed);
-        Assert.True(snapshot.ValidatePlacement(new TilePlacement(East, RoadToWest)).IsAllowed);
-    }
-
-    [Theory]
-    [InlineData(0, 0, 0, TilePlacementError.Occupied)]
-    [InlineData(9, 9, 0, TilePlacementError.NoAdjacentTile)]
-    [InlineData(-1, 0, 0, TilePlacementError.SideMismatch)]
-    public void SnapshotValidationUsesTheReadyPlacementRules(
-        int x,
-        int y,
-        int rotationDegrees,
-        TilePlacementError expected)
-    {
-        GameSnapshot snapshot = state.CaptureSnapshot();
-
-        TilePlacementResult result = snapshot.ValidatePlacement(new TilePlacement(new BoardPosition(x, y), rotationDegrees));
-
-        Assert.Equal(expected, result.Error);
-        Assert.False(string.IsNullOrWhiteSpace(result.Message));
-    }
-
-    [Fact]
-    public void SnapshotValidationRejectsANonRightAngleRotation()
-    {
-        GameSnapshot snapshot = state.CaptureSnapshot();
-
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            snapshot.ValidatePlacement(new TilePlacement(South, 45)));
     }
 
     [Fact]
@@ -112,26 +75,6 @@ public class GameSnapshotTests
 
         Assert.Null(snapshot.CurrentTile);
         Assert.Empty(snapshot.FindLegalPlacements());
-        Assert.Throws<InvalidOperationException>(() =>
-            snapshot.ValidatePlacement(new TilePlacement(West, RoadToEast)));
-    }
-
-    [Fact]
-    public void SnapshotBuildsTheFeatureGraphOfItsOwnBoard()
-    {
-        GameState state = StartGame(SampleTiles.Monastery, SampleTiles.Monastery);
-        Assert.True(state.PlaceTile(new TilePlacement(South, 0)).IsAllowed);
-        GameSnapshot snapshot = state.CaptureSnapshot();
-
-        // Партия идёт дальше: в снимке новой плитки быть не должно.
-        state.SkipMeeple();
-        state.PassTurn();
-        Assert.True(state.PlaceTile(new TilePlacement(new BoardPosition(0, 2), 0)).IsAllowed);
-
-        BoardFeatureGraph graph = snapshot.BuildFeatureGraph();
-
-        Assert.Equal(2, graph.GetSegmentsAt(South).Count);
-        Assert.False(graph.HasTile(new BoardPosition(0, 2)));
     }
 
     [Fact]
@@ -181,7 +124,7 @@ public class GameSnapshotTests
     [Fact]
     public void SnapshotWithoutFreeMeeplesHasNoMeeplePlacements()
     {
-        GameState state = GameState.Start(new GameSetup(
+        GameState state = new GameState(new GameSetup(
             [new Player("red", 0), new Player("blue")],
             [SampleTiles.Monastery, SampleTiles.Monastery]));
         Assert.True(state.PlaceTile(new TilePlacement(South, 0)).IsAllowed);

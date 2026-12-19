@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using Carcassonne.Core.Board;
 using Carcassonne.Core.Features;
 using Carcassonne.Core.Meeples;
@@ -10,199 +9,139 @@ namespace Carcassonne.Core.Game;
 
 public sealed class GameState
 {
-    private readonly Dictionary<BoardPosition, TileDefinition> board;
-    private readonly Dictionary<string, int> scores;
-    private readonly List<MeeplePlacement> meeples;
-    private readonly List<GameMove> moves = [];
+    private readonly GameBoard _gameBoard;
+    private readonly Dictionary<string, int> _scores;
+    private readonly List<MeeplePlacement> _meeples = [];
+    private readonly List<GameMove> _moves = [];
 
-    private GameState(GameSetup setup)
+    public GameState(GameSetup setup)
     {
         Setup = setup;
-        Moves = moves.AsReadOnly();
-        Deck = TileDeck.FromOrder(setup.DrawPile);
-        if (Deck.IsEmpty)
-            CurrentPhase = TurnPhase.Finished;
-
-        // Стартовая плитка кладётся на поле до начала партии (правила, п. 2).
-        board = new Dictionary<BoardPosition, TileDefinition> { [StartPosition] = StartTile };
-        Board = new ReadOnlyDictionary<BoardPosition, TileDefinition>(board);
-
-        // Ни один игрок ещё не выставил фигурку, у всех ноль очков.
-        meeples = [];
-        Meeples = meeples.AsReadOnly();
-
-        scores = Players.ToDictionary(player => player.Id, _ => 0, StringComparer.Ordinal);
-
-        Scores = new ReadOnlyDictionary<string, int>(scores);
-    }
-
-    public static GameState Start(GameSetup setup)
-    {
-        ArgumentNullException.ThrowIfNull(setup);
-
-        return new GameState(setup);
+        Deck = new TileDeck(setup.DrawPile);
+        _gameBoard = new GameBoard(new Dictionary<BoardPosition, TileDefinition> { [StartPosition] = StartTile });
+        _scores = Players.ToDictionary(player => player.Id, _ => 0);
+        CurrentPhase = Deck.IsEmpty ? TurnPhase.Finished : TurnPhase.PlaceTile;
     }
 
     public GameSetup Setup { get; }
-    public IReadOnlyList<GameMove> Moves { get; }
+    public IReadOnlyList<GameMove> Moves => _moves;
     public IReadOnlyList<Player> Players => Setup.Players;
     public int CurrentPlayerIndex { get; private set; }
     public Player CurrentPlayer => Players[CurrentPlayerIndex];
-    public TurnPhase CurrentPhase { get; private set; } = TurnPhase.PlaceTile;
-
-    public TileDefinition? CurrentTile =>
-        CurrentPhase == TurnPhase.PlaceTile && Deck.TryPeek(out TileDefinition? tile) ? tile : null;
-
+    public TurnPhase CurrentPhase { get; private set; }
+    public TileDefinition? CurrentTile => CurrentPhase == TurnPhase.PlaceTile ? Deck.Remaining.FirstOrDefault() : null;
     public BoardPosition? PlacedTilePosition { get; private set; }
     public TileDefinition StartTile => Setup.StartTile;
     public BoardPosition StartPosition => Setup.StartPosition;
-    public IReadOnlyDictionary<BoardPosition, TileDefinition> Board { get; }
+    public IReadOnlyDictionary<BoardPosition, TileDefinition> Board => _gameBoard.Tiles;
     public TileDeck Deck { get; }
-    public int PlacedTileCount => board.Count;
-    public IReadOnlyList<MeeplePlacement> Meeples { get; }
-    public IReadOnlyDictionary<string, int> Scores { get; }
-
-    // В последнем ходу сюда входят и итоговые начисления.
+    public int PlacedTileCount => Board.Count;
+    public IReadOnlyList<MeeplePlacement> Meeples => _meeples;
+    public IReadOnlyDictionary<string, int> Scores => _scores;
     public IReadOnlyList<FeatureScoreResult> LastScoringResults { get; private set; } = [];
 
-    public int GetScore(string playerId)
+    public int GetScore(string playerId) => _scores[playerId];
+
+    public PlacementResult PlaceTile(TilePlacement placement)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(playerId);
-
-        return scores.TryGetValue(playerId, out int points)
-            ? points
-            : throw new KeyNotFoundException($"В партии нет игрока '{playerId}'.");
-    }
-
-    public TilePlacementResult PlaceTile(TilePlacement placement)
-    {
-        EnsurePhase(TurnPhase.PlaceTile, "выложить плитку");
-
-        TileDefinition tile = CurrentTile ??
-            throw new InvalidOperationException("В колоде не осталось плиток — выкладывать нечего.");
-
-        TileDefinition rotated = TileRotation.Rotate(tile, placement.RotationDegrees);
-        TilePlacementResult result = TilePlacementValidator.Validate(Board, placement.Position, rotated);
+        EnsurePhase(TurnPhase.PlaceTile, "выкладывать плитку");
+        var tile = CurrentTile!.Rotate(placement.RotationDegrees);
+        var result = _gameBoard.ValidatePlacement(placement.Position, tile);
         if (!result.IsAllowed)
             return result;
 
-        board[placement.Position] = rotated;
+        _gameBoard.AddTile(placement.Position, tile);
         Deck.Draw();
         PlacedTilePosition = placement.Position;
         CurrentPhase = TurnPhase.PlaceMeeple;
-        moves.Add(new GameMove(MoveKind.PlaceTile, placement));
-
+        _moves.Add(new(MoveKind.PlaceTile, placement));
         return result;
     }
 
     public void DiscardTile()
     {
-        if (!TryDiscardTile(out var error))
-            throw new InvalidOperationException(error);
-    }
-
-    public bool TryDiscardTile(out string? error)
-    {
         EnsurePhase(TurnPhase.PlaceTile, "сбросить плитку");
-        if (CurrentTile is not { } tile)
-            error = "В колоде не осталось плиток — сбрасывать нечего.";
-        else if (TilePlacementValidator.FindLegalPlacements(Board, tile).Count > 0)
-            error = "Эту плитку есть куда выложить — сбрасывать её нельзя.";
-        else
-            error = null;
-
-        if (error is not null)
-            return false;
+        if (_gameBoard.FindLegalPlacements(CurrentTile!).Count > 0)
+            throw new InvalidOperationException("Эту плитку есть куда выложить — сбрасывать её нельзя.");
 
         Deck.Draw();
         if (Deck.IsEmpty)
-            FinishGame(BoardFeatureGraph.Build(Board), []);
-        moves.Add(new GameMove(MoveKind.DiscardTile));
-        return true;
+            FinishGame([]);
+        _moves.Add(new(MoveKind.DiscardTile));
     }
 
-    public MeeplePlacementResult PlaceMeeple(FeatureSegmentRef segment)
+    public PlacementResult PlaceMeeple(FeatureSegmentRef segment)
     {
-        EnsurePhase(TurnPhase.PlaceMeeple, "поставить фигурку");
-
-        BoardPosition placedTile = PlacedTilePosition ??
-            throw new InvalidOperationException("Плитка этого хода ещё не выложена.");
-
-        BoardFeatureGraph graph = BoardFeatureGraph.Build(Board);
-        MeeplePlacementResult result =
-            MeeplePlacementValidator.Validate(graph, CurrentPlayer, Meeples, placedTile, segment);
+        EnsurePhase(TurnPhase.PlaceMeeple, "ставить фигурку");
+        var result = _gameBoard.ValidateMeeple(CurrentPlayer, Meeples, PlacedTilePosition!.Value, segment);
         if (!result.IsAllowed)
             return result;
 
-        meeples.Add(new MeeplePlacement(CurrentPlayer.Id, segment));
+        _meeples.Add(new(CurrentPlayer.Id, segment));
         CurrentPhase = TurnPhase.PassTurn;
-        moves.Add(new GameMove(MoveKind.PlaceMeeple, FeatureId: segment.FeatureId));
-
+        _moves.Add(new(MoveKind.PlaceMeeple, FeatureId: segment.FeatureId));
         return result;
     }
 
     public void SkipMeeple()
     {
-        EnsurePhase(TurnPhase.PlaceMeeple, "пропустить установку фигурки");
+        EnsurePhase(TurnPhase.PlaceMeeple, "пропустить фигурку");
         CurrentPhase = TurnPhase.PassTurn;
-        moves.Add(new GameMove(MoveKind.SkipMeeple));
+        _moves.Add(new(MoveKind.SkipMeeple));
     }
 
     public void PassTurn()
     {
         EnsurePhase(TurnPhase.PassTurn, "передать ход");
-
-        var graph = BoardFeatureGraph.Build(Board);
-        var completed = TurnScoring.CollectCompletedFeatures(graph, PlacedTilePosition!.Value, Meeples);
-        foreach (var result in completed)
-            ApplyScoring(result);
+        var completed = new FeatureScoring(_gameBoard, Meeples).CompletedAt(PlacedTilePosition!.Value);
+        ApplyScoring(completed);
         PlacedTilePosition = null;
+
         if (Deck.IsEmpty)
-        {
-            FinishGame(graph, completed);
-        }
+            FinishGame(completed);
         else
         {
             LastScoringResults = completed;
             CurrentPlayerIndex = (CurrentPlayerIndex + 1) % Players.Count;
             CurrentPhase = TurnPhase.PlaceTile;
         }
-        moves.Add(new GameMove(MoveKind.PassTurn));
+        _moves.Add(new(MoveKind.PassTurn));
     }
 
-    private void FinishGame(BoardFeatureGraph graph, IReadOnlyList<FeatureScoreResult> completed)
+    private void FinishGame(IReadOnlyList<FeatureScoreResult> completed)
     {
-        var finalScores = FinalScoring.Collect(graph, Meeples);
-        foreach (var result in finalScores)
-            ApplyScoring(result);
-
-        meeples.RemoveAll(meeple => graph.GetGroup(meeple.Segment).Type != TileFeatureType.Field);
+        var finalScores = new FeatureScoring(_gameBoard, Meeples).FinalScores();
+        ApplyScoring(finalScores);
+        _meeples.RemoveAll(meeple => _gameBoard.GetFeature(meeple.Segment).Type != TileFeatureType.Field);
         LastScoringResults = [.. completed, .. finalScores];
         CurrentPhase = TurnPhase.Finished;
     }
 
-    private void ApplyScoring(FeatureScoreResult result)
+    private void ApplyScoring(IEnumerable<FeatureScoreResult> results)
     {
-        foreach (PlayerScore scorer in result.Scorers)
-            scores[scorer.PlayerId] += scorer.Points;
-
-        foreach (MeeplePlacement meeple in result.MeeplesToReturn)
-            meeples.Remove(meeple);
+        foreach (var result in results)
+        {
+            foreach (var scorer in result.Scorers)
+                _scores[scorer.PlayerId] += scorer.Points;
+            foreach (var meeple in result.MeeplesToReturn)
+                _meeples.Remove(meeple);
+        }
     }
 
     private void EnsurePhase(TurnPhase expected, string action)
     {
-        if (CurrentPhase == expected)
-            return;
-
-        throw new InvalidOperationException(
-            $"Нельзя {action}: сейчас этап «{TurnPhaseDescription.Describe(CurrentPhase)}», " +
-            $"а нужен «{TurnPhaseDescription.Describe(expected)}».");
+        if (CurrentPhase != expected)
+            throw new InvalidOperationException(CurrentPhase == TurnPhase.Finished
+                ? "Партия завершена. В колоде не осталось плиток."
+                : $"Сейчас нельзя {action}: идёт этап «{PhaseName()}».");
     }
 
-    public GameSnapshot CaptureSnapshot() => new(this);
+    private string PhaseName() => CurrentPhase switch
+    {
+        TurnPhase.PlaceTile => "выложить плитку",
+        TurnPhase.PlaceMeeple => "поставить или пропустить фигурку",
+        _ => "передать ход"
+    };
 
-    public override string ToString() =>
-        $"Партия: игроков {Players.Count}, плиток на поле {board.Count}, в колоде {Deck.Count}, " +
-        $"ход '{CurrentPlayer.Id}', этап «{TurnPhaseDescription.Describe(CurrentPhase)}»";
+    public GameSnapshot CaptureSnapshot() => new(this);
 }

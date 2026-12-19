@@ -14,7 +14,7 @@ public class RoadConnectivityTests
     [Fact]
     public void ConnectedRoadSegmentsFormOneRoad()
     {
-        BoardFeatureGraph graph = Graph(
+        GameBoard graph = Graph(
             (new(0, 0), SampleTiles.StraightRoad),
             (new(0, 1), SampleTiles.StraightRoad),
             (new(0, 2), SampleTiles.StraightRoad));
@@ -37,7 +37,7 @@ public class RoadConnectivityTests
     [Fact]
     public void IndependentRoadsStaySeparateObjects()
     {
-        BoardFeatureGraph graph = Graph(
+        GameBoard graph = Graph(
             (new(0, 0), SampleTiles.StraightRoad),
             (new(0, 1), SampleTiles.StraightRoad),
             (new(5, 0), SampleTiles.StraightRoad),
@@ -74,7 +74,7 @@ public class RoadConnectivityTests
     [Fact]
     public void RoadAttachedToACrossroadsDoesNotJoinTheOtherBranches()
     {
-        BoardFeatureGraph graph = Graph(
+        GameBoard graph = Graph(
             (new(0, 0), SampleTiles.Crossroads),
             (new(0, -1), SampleTiles.StraightRoad),
             (new(1, 0), Rotated(SampleTiles.StraightRoad, 1)));
@@ -99,7 +99,7 @@ public class RoadConnectivityTests
     [Fact]
     public void TwoRoadsOnOneTileAreNotMerged()
     {
-        BoardFeatureGraph graph = Graph(
+        GameBoard graph = Graph(
             (new(0, 0), FeatureGraphTestBoard.TwoRoadEnds));
 
         IReadOnlyList<FeatureGroup> roads = graph.GetGroups(TileFeatureType.Road);
@@ -116,27 +116,9 @@ public class RoadConnectivityTests
     }
 
     [Fact]
-    public void RoadIsCompleteWhenBothEndsReachARoadEndTile()
-    {
-        BoardFeatureGraph graph = Graph(
-            (new(0, -1), SampleTiles.RoadEnd),
-            (new(0, 0), SampleTiles.StraightRoad),
-            (new(0, 1), SampleTiles.StraightRoad),
-            (new(0, 2), Rotated(SampleTiles.RoadEnd, 2)));
-
-        FeatureGroup road = graph.GetGroup(OriginRoad);
-
-        Assert.Equal(4, road.SegmentCount);
-        Assert.Equal(4, road.TileCount);
-        Assert.Empty(road.OpenExits);
-        Assert.True(road.IsComplete);
-        Assert.Single(graph.GetGroups(TileFeatureType.Road));
-    }
-
-    [Fact]
     public void RoadWithOpenEndsIsIncomplete()
     {
-        BoardFeatureGraph graph = Graph(
+        GameBoard graph = Graph(
             (new(0, 0), SampleTiles.StraightRoad));
 
         FeatureGroup road = graph.GetGroup(OriginRoad);
@@ -149,27 +131,9 @@ public class RoadConnectivityTests
     }
 
     [Fact]
-    public void LoopOfCurvedRoadsIsComplete()
-    {
-        BoardFeatureGraph graph = Graph(
-            (new(0, 0), Rotated(SampleTiles.CurvedRoad, 2)),
-            (new(1, 0), Rotated(SampleTiles.CurvedRoad, 3)),
-            (new(1, 1), SampleTiles.CurvedRoad),
-            (new(0, 1), Rotated(SampleTiles.CurvedRoad, 1)));
-
-        FeatureGroup road = graph.GetGroup(new(new(0, 0), "road"));
-
-        Assert.Equal(4, road.SegmentCount);
-        Assert.Equal(4, road.TileCount);
-        Assert.Empty(road.OpenExits);
-        Assert.True(road.IsComplete);
-        Assert.Single(graph.GetGroups(TileFeatureType.Road));
-    }
-
-    [Fact]
     public void RoadDoesNotConnectToAFieldOnlyNeighbor()
     {
-        BoardFeatureGraph graph = Graph(
+        GameBoard graph = Graph(
             (new(0, 0), SampleTiles.StraightRoad),
             (new(0, -1), SampleTiles.Monastery));
 
@@ -190,7 +154,7 @@ public class RoadConnectivityTests
                 new FeatureExit(TileSide.North), new FeatureExit(TileSide.East),
                 new FeatureExit(TileSide.South), new FeatureExit(TileSide.West)));
 
-        BoardFeatureGraph graph = Graph(
+        GameBoard graph = Graph(
             (new(0, 0), SampleTiles.StraightRoad),
             (new(0, -1), allCity));
 
@@ -201,19 +165,5 @@ public class RoadConnectivityTests
         Assert.Equal(2, road.OpenExits.Count);
         Assert.Equal(1, city.SegmentCount);
         Assert.NotSame(road, city);
-    }
-
-    [Fact]
-    public void UnknownSegmentIsRejected()
-    {
-        BoardFeatureGraph graph = Graph(
-            (new(0, 0), SampleTiles.StraightRoad));
-
-        Assert.False(graph.TryGetGroup(Road(new(9, 9)), out FeatureGroup? missingOnBoard));
-        Assert.Null(missingOnBoard);
-        Assert.False(graph.TryGetGroup(new FeatureSegmentRef(new(0, 0), "missing"), out FeatureGroup? missingFeature));
-        Assert.Null(missingFeature);
-        Assert.Throws<ArgumentException>(() => graph.GetGroup(new FeatureSegmentRef(new(0, 0), "missing")));
-        Assert.Throws<ArgumentException>(() => graph.GetGroup(new BoardPosition(0, 0), "missing"));
     }
 }

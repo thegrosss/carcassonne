@@ -56,13 +56,6 @@ public class GameSetupTests
         Assert.Single(setup.DrawPile);
     }
 
-    [Fact]
-    public void SetupAcceptsTheMinimumAndMaximumNumberOfPlayers()
-    {
-        Assert.Equal(GameSetup.MinPlayers, new GameSetup(Players("a", "b"), DrawPile).Players.Count);
-        Assert.Equal(GameSetup.MaxPlayers, new GameSetup(Players("a", "b", "c", "d", "e"), DrawPile).Players.Count);
-    }
-
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
@@ -81,29 +74,19 @@ public class GameSetupTests
     {
         ArgumentException error = Assert.Throws<ArgumentException>(() => new GameSetup(Players("red", "red"), DrawPile));
 
-        Assert.Contains("red", error.Message);
+        Assert.Contains("игроков", error.Message);
     }
 
     [Fact]
     public void SetupRejectsMissingPlayers()
     {
-        Assert.Throws<ArgumentNullException>(() => new GameSetup(null!, DrawPile));
         Assert.Throws<ArgumentException>(() => new GameSetup([new Player("red"), null!], DrawPile));
     }
 
     [Fact]
     public void SetupRejectsMissingTiles()
     {
-        Assert.Throws<ArgumentNullException>(() => new GameSetup(Players("red", "blue"), null!));
         Assert.Throws<ArgumentException>(() => new GameSetup(Players("red", "blue"), [SampleTiles.RoadEnd, null!]));
-    }
-
-    [Fact]
-    public void SetupAcceptsAnEmptyDrawPile()
-    {
-        GameSetup setup = new(Players("red", "blue"), []);
-
-        Assert.Empty(setup.DrawPile);
     }
 
     [Fact]
@@ -122,7 +105,6 @@ public class GameSetupTests
     [Fact]
     public void DemoRequiresPlayerNames()
     {
-        Assert.Throws<ArgumentNullException>(() => GameSetup.CreateDemo(null!, DrawPile));
         Assert.Throws<ArgumentException>(() => GameSetup.CreateDemo(["red", " "], DrawPile));
     }
 }

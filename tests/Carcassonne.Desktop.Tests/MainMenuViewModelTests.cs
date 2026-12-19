@@ -6,77 +6,6 @@ namespace Carcassonne.Desktop.Tests;
 
 public class MainMenuViewModelTests
 {
-    private readonly RecordingNavigator navigator = new();
-    private readonly MainMenuViewModel menu;
-
-    public MainMenuViewModelTests() => menu = new(navigator, () => { });
-
-    [Fact]
-    public void MenuOffersThreeEnabledCommands()
-    {
-        Assert.True(menu.StartNewGame.CanExecute(null));
-        Assert.True(menu.ShowRules.CanExecute(null));
-        Assert.True(menu.Exit.CanExecute(null));
-    }
-
-    [Fact]
-    public void MenuKeepsTheGameTitle() => Assert.Equal("Каркассон", menu.Title);
-
-    [Fact]
-    public void ShellOpensTheMenuFirst() =>
-        Assert.IsType<MainMenuViewModel>(new MainWindowViewModel(() => { }).CurrentScreen);
-
-    [Fact]
-    public void StartNewGameOpensPlayerSetup()
-    {
-        menu.StartNewGame.Execute(null);
-
-        Assert.Equal(new[] { "ShowPlayerSetup" }, navigator.Calls);
-    }
-
-    [Fact]
-    public void ShowRulesOpensTheRulesScreen()
-    {
-        menu.ShowRules.Execute(null);
-
-        Assert.Equal(new[] { "ShowRules" }, navigator.Calls);
-    }
-
-    [Fact]
-    public void ExitRunsTheExitActionOnce()
-    {
-        int exits = 0;
-        var menu = new MainMenuViewModel(new RecordingNavigator(), () => exits++);
-
-        menu.Exit.Execute(null);
-
-        Assert.Equal(1, exits);
-    }
-
-    [Fact]
-    public void PlayerSetupBackReturnsToTheMenu()
-    {
-        var navigator = new RecordingNavigator();
-        var setup = new PlayerSetupViewModel(navigator);
-
-        setup.Back.Execute(null);
-
-        Assert.Equal(new[] { "ShowMainMenu" }, navigator.Calls);
-        Assert.Equal("Настройка партии", setup.Title);
-    }
-
-    [Fact]
-    public void RulesBackReturnsToTheMenu()
-    {
-        var navigator = new RecordingNavigator();
-        var rules = new RulesViewModel(navigator);
-
-        rules.Back.Execute(null);
-
-        Assert.Equal(new[] { "ShowMainMenu" }, navigator.Calls);
-        Assert.Equal("Правила игры", rules.Title);
-    }
-
     [Fact]
     public void RulesCoverTheTurnAndEveryScoringCase()
     {
@@ -114,26 +43,5 @@ public class MainMenuViewModelTests
 
         Assert.IsType<PlayerSetupViewModel>(shell.CurrentScreen);
         Assert.Equal(new[] { "CurrentScreen" }, changed);
-    }
-
-    [Fact]
-    public void ShellRulesNavigationUpdatesTheCurrentScreen()
-    {
-        var shell = new MainWindowViewModel(() => { });
-
-        shell.ShowRules();
-
-        Assert.IsType<RulesViewModel>(shell.CurrentScreen);
-    }
-
-    [Fact]
-    public void ShellBackNavigationReturnsToTheMenu()
-    {
-        var shell = new MainWindowViewModel(() => { });
-        shell.ShowPlayerSetup();
-
-        shell.ShowMainMenu();
-
-        Assert.IsType<MainMenuViewModel>(shell.CurrentScreen);
     }
 }

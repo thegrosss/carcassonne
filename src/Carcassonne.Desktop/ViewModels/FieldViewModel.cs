@@ -31,8 +31,7 @@ public class FieldViewModel : ReactiveObject
         IsSearchingPlacements = placements is null;
         Placements = placements ?? [];
         AvailableSegments = snapshot.FindAvailableMeeplePlacements();
-        CanRotate = !IsSearchingPlacements && Tile is { } tile &&
-            LayoutSignature(tile) != LayoutSignature(tile.RotateClockwise());
+        CanRotate = !IsSearchingPlacements && Tile?.CanRotate() == true;
 
         _rotation = Placements.Count == 0 ? 0 : Placements.Min(p => p.RotationDegrees);
         if (selection is not null)
@@ -56,7 +55,7 @@ public class FieldViewModel : ReactiveObject
 
     // В руке это повёрнутая плитка хода, после размещения — уже выложенная.
     public TileDefinition? RotatedTile => _snapshot.CurrentTile is { } tile
-        ? TileRotation.Rotate(tile, _rotation)
+        ? tile.Rotate(_rotation)
         : _snapshot.PlacedTile;
 
     public int Rotation => _rotation;
@@ -77,20 +76,27 @@ public class FieldViewModel : ReactiveObject
     public FeatureSegmentRef? SelectedSegment => _selectedSegment;
     public bool HasSelectedSegment => _selectedSegment is not null;
     public bool CanRotate { get; }
-    public string PlacementText => Selected switch
+    public string PlacementText
     {
-        null when IsSearchingPlacements => string.Empty,
-        { } placement => $"Клетка ({placement.Position.X}, {placement.Position.Y}), поворот {placement.RotationDegrees}°",
-        null when HasSelectedSegment => $"Фигурка: {SegmentName(_selectedSegment!.Value)}",
-        null when AvailableSegments.Count > 0 => "Выбери участок на плите",
-        null when _snapshot.PlacedTilePosition is { } placed => $"Плитка выложена: ({placed.X}, {placed.Y})",
-        null when _snapshot.Phase == TurnPhase.Finished => "Плитки закончились",
-        null when CanDiscardTile => string.Empty,
-        null when Cells.Count == 0 => $"Поворот {_rotation}° — некуда поставить",
-        null when CanRotate => $"Поворот {_rotation}° — выбери клетку",
-        null when _snapshot.CurrentTile is not null => "Выбери клетку",
-        _ => string.Empty
-    };
+        get
+        {
+            if (IsSearchingPlacements || CanDiscardTile)
+                return string.Empty;
+            if (Selected is { } placement)
+                return $"Клетка ({placement.Position.X}, {placement.Position.Y}), поворот {placement.RotationDegrees}°";
+            if (SelectedSegment is { } segment)
+                return $"Фигурка: {SegmentName(segment)}";
+            if (AvailableSegments.Count > 0)
+                return "Выбери участок на плите";
+            if (PlacedCell is { } placed)
+                return $"Плитка выложена: ({placed.X}, {placed.Y})";
+            if (_snapshot.Phase == TurnPhase.Finished)
+                return "Плитки закончились";
+            if (Cells.Count == 0)
+                return $"Поворот {_rotation}° — некуда поставить";
+            return CanRotate ? $"Поворот {_rotation}° — выбери клетку" : "Выбери клетку";
+        }
+    }
 
     public ICommand PlaceTile { get; }
     public ICommand RotateTile { get; }
@@ -129,21 +135,9 @@ public class FieldViewModel : ReactiveObject
         NotifySelection();
     }
 
-    // Подпись рисунка для сравнения двух поворотов.
-    private static string LayoutSignature(TileDefinition tile)
-    {
-        var features = tile.Features
-            .Select(feature => $"{(int)feature.Type}{(feature.HasPennant ? "+" : "-")}[" +
-                string.Join(",", feature.Exits.Select(exit => $"{(int)exit.Side}/{(int)exit.Slot}").Order()) + "]")
-            .Order(StringComparer.Ordinal);
-
-        return $"{tile.GetSide(TileSide.North)}|{tile.GetSide(TileSide.East)}|" +
-            $"{tile.GetSide(TileSide.South)}|{tile.GetSide(TileSide.West)}::{string.Join(" ", features)}";
-    }
-
     // Участок называется так же, как его видит игрок на плите.
     private string SegmentName(FeatureSegmentRef segment) =>
-        _snapshot.PlacedTile?.Features.FirstOrDefault(feature => feature.Id == segment.FeatureId)?.Type switch
+        _snapshot.PlacedTile!.Features.First(feature => feature.Id == segment.FeatureId).Type switch
         {
             TileFeatureType.Road => "дорога",
             TileFeatureType.City => "город",

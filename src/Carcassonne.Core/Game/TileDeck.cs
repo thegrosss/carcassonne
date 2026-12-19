@@ -1,80 +1,33 @@
-using System.Diagnostics.CodeAnalysis;
 using Carcassonne.Core.Tiles;
 
 namespace Carcassonne.Core.Game;
 
-public sealed class TileDeck
+public sealed class TileDeck(IEnumerable<TileDefinition> tiles)
 {
-    private readonly List<TileDefinition> tiles;
+    private readonly List<TileDefinition> _remaining = [.. tiles];
 
-    private TileDeck(List<TileDefinition> tiles) => this.tiles = tiles;
+    public IReadOnlyList<TileDefinition> Remaining => _remaining;
+    public int Count => _remaining.Count;
+    public bool IsEmpty => Count == 0;
 
-    // Колода с заданным порядком: первой вытягивается первая плитка последовательности.
-    public static TileDeck FromOrder(IEnumerable<TileDefinition> tiles) =>
-        new(CopyAndValidate(tiles, nameof(tiles)));
+    public TileDefinition Peek() => _remaining[0];
 
-    // Колода, перемешанная детерминированным генератором с указанным зерном:
-    // одно и то же зерно даёт один и тот же порядок плиток.
+    public TileDefinition Draw()
+    {
+        var tile = Peek();
+        _remaining.RemoveAt(0);
+        return tile;
+    }
+
     public static TileDeck Shuffled(IEnumerable<TileDefinition> tiles, int seed)
     {
-        List<TileDefinition> shuffled = CopyAndValidate(tiles, nameof(tiles));
+        TileDefinition[] shuffled = [.. tiles];
         var random = new Random(seed);
-
-        for (int i = shuffled.Count - 1; i > 0; i--)
+        for (int i = shuffled.Length - 1; i > 0; i--)
         {
             int j = random.Next(i + 1);
             (shuffled[i], shuffled[j]) = (shuffled[j], shuffled[i]);
         }
-
         return new TileDeck(shuffled);
     }
-
-    // Сколько плиток ещё в колоде.
-    public int Count => tiles.Count;
-
-    public bool IsEmpty => tiles.Count == 0;
-
-    // Оставшиеся плитки в порядке вытягивания. Представление живое: после Draw список короче.
-    public IReadOnlyList<TileDefinition> Remaining => tiles.AsReadOnly();
-
-    // Верхняя плитка колоды — та, которую вытянут следующей; из колоды не убирается.
-    public TileDefinition Peek() => TryPeek(out TileDefinition? tile)
-        ? tile
-        : throw new InvalidOperationException("Колода пуста.");
-
-    public bool TryPeek([NotNullWhen(true)] out TileDefinition? tile)
-    {
-        tile = tiles.FirstOrDefault();
-        return tile is not null;
-    }
-
-    // Вытягивает верхнюю плитку: она покидает колоду.
-    public TileDefinition Draw() => TryDraw(out TileDefinition? tile)
-        ? tile
-        : throw new InvalidOperationException("Колода пуста.");
-
-    public bool TryDraw([NotNullWhen(true)] out TileDefinition? tile)
-    {
-        if (!TryPeek(out tile))
-            return false;
-
-        tiles.RemoveAt(0);
-        return true;
-    }
-
-    internal static List<TileDefinition> CopyAndValidate(IEnumerable<TileDefinition> tiles, string parameterName)
-    {
-        ArgumentNullException.ThrowIfNull(tiles, parameterName);
-
-        var copy = new List<TileDefinition>();
-        foreach (var tile in tiles)
-        {
-            if (tile is null)
-                throw new ArgumentException("Колода не может содержать пустые плитки.", parameterName);
-            copy.Add(tile);
-        }
-        return copy;
-    }
-
-    public override string ToString() => $"Колода: {tiles.Count} плиток";
 }

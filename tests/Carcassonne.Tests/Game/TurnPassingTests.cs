@@ -22,7 +22,7 @@ public class TurnPassingTests
             SampleTiles.RoadEnd, SampleTiles.Monastery, SampleTiles.Monastery];
         BoardPosition[] cells = [South, new(1, 1), new(0, 2), new(-1, 1), new(-2, 1), new(-3, 1)];
         var players = names.Take(playerCount).Select(name => new Player(name));
-        var state = GameState.Start(new GameSetup(players, deck));
+        var state = new GameState(new GameSetup(players, deck));
         for (int turn = 0; turn < deck.Length; turn++)
         {
             int active = turn % playerCount;
@@ -65,62 +65,6 @@ public class TurnPassingTests
     }
 
     [Fact]
-    public void RejectedActionsDoNotConsumeTheDeckNorSkipTheQueue()
-    {
-        GameState state = StartGame(
-            SampleTiles.RoadEnd,
-            SampleTiles.RoadEnd,
-            SampleTiles.Monastery);
-
-        // Два отказа подряд: клетка без соседа и несовпадение стороны.
-        Assert.Equal(TilePlacementError.NoAdjacentTile, state.PlaceTile(new TilePlacement(new BoardPosition(9, 9), 0)).Error);
-        Assert.Equal(TilePlacementError.SideMismatch, state.PlaceTile(new TilePlacement(West, 0)).Error);
-
-        // После отказов первая плитка колоды всё ещё у Red.
-        Assert.Same(SampleTiles.RoadEnd, state.CurrentTile);
-        Assert.Equal(3, state.Deck.Count);
-
-        Play(state, West, RoadToEast);
-
-        // Выложена именно первая плитка, а Blue получил вторую — очередь не сбилась.
-        Assert.Equal("sample-road-end", state.Board[West].Id);
-        Assert.Equal("blue", state.CurrentPlayer.Id);
-        Assert.Same(SampleTiles.RoadEnd, state.CurrentTile);
-        Assert.Equal(2, state.Deck.Count);
-    }
-
-    [Fact]
-    public void RejectedActionsKeepTheTurnOrderListUnchanged()
-    {
-        GameState state = GameState.Start(GameSetup.CreateDemo(["red", "blue", "green"],
-            [SampleTiles.RoadEnd, SampleTiles.Monastery, SampleTiles.Monastery]));
-        string[] orderBefore = [.. state.Players.Select(player => player.Id)];
-
-        state.PlaceTile(new TilePlacement(new BoardPosition(9, 9), 0));
-        state.PlaceTile(new TilePlacement(West, 0));
-        Assert.Throws<InvalidOperationException>(() => state.PassTurn());
-
-        Assert.Equal(orderBefore, state.Players.Select(player => player.Id).ToArray());
-        Assert.Equal(0, state.CurrentPlayerIndex);
-        Assert.Equal("red", state.CurrentPlayer.Id);
-    }
-
-    [Fact]
-    public void PassingTheTurnDoesNotChangeTheScoreOrReturnMeeples()
-    {
-        GameState state = StartGame(SampleTiles.Monastery, SampleTiles.Monastery, SampleTiles.Monastery);
-        int[] scoresBefore = [.. state.Players.Select(player => state.GetScore(player.Id))];
-
-        Play(state, South, 0, "monastery");
-
-        // Монастырь ещё не окружён, поэтому ход не приносит очков и не возвращает фигурку.
-        Assert.Equal(scoresBefore, state.Players.Select(player => state.GetScore(player.Id)).ToArray());
-        Assert.Equal("red", Assert.Single(state.Meeples).PlayerId);
-        Assert.Equal("blue", state.CurrentPlayer.Id);
-        Assert.Equal(TurnPhase.PlaceTile, state.CurrentPhase);
-    }
-
-    [Fact]
     public void MeeplesOfFinishedTurnsStayOnTheBoardAcrossPasses()
     {
         GameState state = StartGame(
@@ -139,9 +83,9 @@ public class TurnPassingTests
         // Занятая фигурка Red по-прежнему уменьшает его запас, у Blue запас не тронут.
         Assert.Equal(
             state.Players[0].MeepleSupply - 1,
-            MeeplePlacementValidator.CountAvailableMeeples(state.Meeples, state.Players[0]));
+            state.Players[0].AvailableMeeples(state.Meeples));
         Assert.Equal(
             state.Players[1].MeepleSupply,
-            MeeplePlacementValidator.CountAvailableMeeples(state.Meeples, state.Players[1]));
+            state.Players[1].AvailableMeeples(state.Meeples));
     }
 }

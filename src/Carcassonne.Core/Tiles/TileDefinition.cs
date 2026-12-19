@@ -2,82 +2,58 @@ namespace Carcassonne.Core.Tiles;
 
 public sealed class TileDefinition
 {
-    private readonly TileTerrain[] sides;
-
+    private readonly TileTerrain[] _sides;
     public string Id { get; }
     public IReadOnlyList<TileFeature> Features { get; }
 
-    public TileDefinition(
-        string id,
-        TileTerrain north,
-        TileTerrain east,
-        TileTerrain south,
-        TileTerrain west,
+    public TileDefinition(string id, TileTerrain north, TileTerrain east, TileTerrain south, TileTerrain west,
         params TileFeature[] features)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(id);
-        ArgumentNullException.ThrowIfNull(features);
-
-        var featureIds = new HashSet<string>(StringComparer.Ordinal);
-        var exits = new HashSet<FeatureExit>();
-
-        foreach (TileFeature feature in features)
-        {
-            ArgumentNullException.ThrowIfNull(feature);
-
-            if (!featureIds.Add(feature.Id))
-                throw new ArgumentException($"Участок '{feature.Id}' указан несколько раз.", nameof(features));
-
-            foreach (FeatureExit exit in feature.Exits)
-            {
-                if (!exits.Add(exit))
-                    throw new ArgumentException($"Выход '{exit}' указан несколько раз.", nameof(features));
-            }
-        }
-
-        foreach (TileFeature field in features)
-        {
-            foreach (string cityId in field.AdjacentCityIds)
-            {
-                if (!features.Any(city => city.Id == cityId && city.Type == TileFeatureType.City))
-                    throw new ArgumentException($"У поля '{field.Id}' указан неизвестный город '{cityId}'.", nameof(features));
-            }
-        }
-
         Id = id;
-        sides = [north, east, south, west];
-        Features = Array.AsReadOnly(features.ToArray());
+        _sides = [north, east, south, west];
+        Features = [.. features];
+
+        // Сохранённая плитка должна однозначно задавать каждый участок и выход.
+        if (features.Select(feature => feature.Id).Distinct().Count() != features.Length ||
+            features.SelectMany(feature => feature.Exits).GroupBy(exit => exit).Any(group => group.Count() > 1))
+            throw new ArgumentException("Повторяющийся участок или выход плитки.");
+        foreach (var feature in features)
+        {
+            if (feature.AdjacentCityIds.Any(id => !features.Any(city => city.Id == id && city.Type == TileFeatureType.City)))
+                throw new ArgumentException("У поля указан неизвестный город.");
+        }
     }
 
-    public TileTerrain GetSide(TileSide side)
-    {
-        int index = (int)side;
-        if (index < 0 || index >= sides.Length)
-            throw new ArgumentOutOfRangeException(nameof(side));
+    public TileTerrain GetSide(TileSide side) => _sides[(int)side];
 
-        return sides[index];
+    public bool CanRotate()
+    {
+        var rotated = RotateClockwise();
+        if (Enum.GetValues<TileSide>().Any(side => GetSide(side) != rotated.GetSide(side)))
+            return true;
+
+        foreach (var feature in Features)
+        {
+            if (!rotated.Features.Any(other => other.Type == feature.Type && other.HasPennant == feature.HasPennant &&
+                other.Exits.Count == feature.Exits.Count && feature.Exits.All(other.Exits.Contains)))
+                return true;
+        }
+        return false;
     }
 
-    public TileDefinition RotateClockwise()
+    public TileDefinition Rotate(int angle)
     {
-        var rotatedFeatures = Features.Select(feature => feature.WithExits(
-            feature.Exits.Select(exit => exit with { Side = RotateSideClockwise(exit.Side) }).ToArray()));
+        if (angle % 90 != 0)
+            throw new ArgumentException("Поворот плитки задаётся углом, кратным 90 градусам.");
 
-        return new TileDefinition(
-            Id,
-            north: GetSide(TileSide.West),
-            east: GetSide(TileSide.North),
-            south: GetSide(TileSide.East),
-            west: GetSide(TileSide.South),
-            features: rotatedFeatures.ToArray());
+        var tile = this;
+        int turns = ((angle / 90) % 4 + 4) % 4;
+        for (int i = 0; i < turns; i++)
+            tile = tile.RotateClockwise();
+        return tile;
     }
 
-    private static TileSide RotateSideClockwise(TileSide side) => side switch
-    {
-        TileSide.North => TileSide.East,
-        TileSide.East => TileSide.South,
-        TileSide.South => TileSide.West,
-        TileSide.West => TileSide.North,
-        _ => throw new ArgumentOutOfRangeException(nameof(side))
-    };
+    public TileDefinition RotateClockwise() => new(Id,
+        GetSide(TileSide.West), GetSide(TileSide.North), GetSide(TileSide.East), GetSide(TileSide.South),
+        [.. Features.Select(feature => feature.RotateClockwise())]);
 }

@@ -150,12 +150,4 @@ public class PlayerSetupViewModelTests
         Assert.Equal(new[] { "Аня", "Боря", "Вера" }, roster.Select(entry => entry.Name));
         Assert.Equal(new[] { 1, 2, 3 }, roster.Select(entry => entry.Number));
     }
-
-    [Fact]
-    public void BackReturnsToTheMenu()
-    {
-        setup.Back.Execute(null);
-
-        Assert.Equal(new[] { "ShowMainMenu" }, navigator.Calls);
-    }
 }

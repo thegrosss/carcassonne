@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using Carcassonne.Core.Board;
 using Carcassonne.Core.Features;
 using Carcassonne.Core.Meeples;
@@ -7,83 +6,39 @@ using Carcassonne.Core.Tiles;
 
 namespace Carcassonne.Core.Game;
 
-public sealed class GameSnapshot
+// Независимая копия текущего состояния для интерфейса и фонового поиска.
+public sealed class GameSnapshot(GameState state)
 {
-    // Копируем изменяемые коллекции до запуска фонового поиска.
-    internal GameSnapshot(GameState state)
-    {
-        Board = new ReadOnlyDictionary<BoardPosition, TileDefinition>(new Dictionary<BoardPosition, TileDefinition>(state.Board));
-        Scores = new ReadOnlyDictionary<string, int>(new Dictionary<string, int>(state.Scores, StringComparer.Ordinal));
-        DrawPile = Array.AsReadOnly(state.Deck.Remaining.ToArray());
-        Meeples = Array.AsReadOnly(state.Meeples.ToArray());
-        Players = state.Players;
-        CurrentPlayerIndex = state.CurrentPlayerIndex;
-        Phase = state.CurrentPhase;
-        PlacedTilePosition = state.PlacedTilePosition;
-        StartTile = state.StartTile;
-        StartPosition = state.StartPosition;
-    }
-
-    public IReadOnlyDictionary<BoardPosition, TileDefinition> Board { get; }
-    public TileDefinition StartTile { get; }
-    public BoardPosition StartPosition { get; }
-    public IReadOnlyList<TileDefinition> DrawPile { get; }
-    public IReadOnlyList<Player> Players { get; }
-    public int CurrentPlayerIndex { get; }
+    private readonly GameBoard _gameBoard = new(state.Board);
+    public IReadOnlyDictionary<BoardPosition, TileDefinition> Board => _gameBoard.Tiles;
+    public TileDefinition StartTile { get; } = state.StartTile;
+    public BoardPosition StartPosition { get; } = state.StartPosition;
+    public IReadOnlyList<TileDefinition> DrawPile { get; } = [.. state.Deck.Remaining];
+    public IReadOnlyList<Player> Players { get; } = state.Players;
+    public int CurrentPlayerIndex { get; } = state.CurrentPlayerIndex;
     public Player CurrentPlayer => Players[CurrentPlayerIndex];
-    public TurnPhase Phase { get; }
-    public BoardPosition? PlacedTilePosition { get; }
-    public IReadOnlyList<MeeplePlacement> Meeples { get; }
-    public IReadOnlyDictionary<string, int> Scores { get; }
+    public TurnPhase Phase { get; } = state.CurrentPhase;
+    public BoardPosition? PlacedTilePosition { get; } = state.PlacedTilePosition;
+    public IReadOnlyList<MeeplePlacement> Meeples { get; } = [.. state.Meeples];
+    public IReadOnlyDictionary<string, int> Scores { get; } = new Dictionary<string, int>(state.Scores);
 
-    public IReadOnlyList<string> Winners
-    {
-        get
-        {
-            if (Phase != TurnPhase.Finished)
-                return [];
+    public IReadOnlyList<string> Winners => Phase == TurnPhase.Finished
+        ? [.. Players.Where(player => Scores[player.Id] == Scores.Values.Max()).Select(player => player.Id)]
+        : [];
 
-            int bestScore = Scores.Values.Max();
-            return Players.Where(player => Scores[player.Id] == bestScore).Select(player => player.Id).ToArray();
-        }
-    }
-
-    public TileDefinition? PlacedTile => PlacedTilePosition is { } pos ? Board.GetValueOrDefault(pos) : null;
+    public TileDefinition? PlacedTile => PlacedTilePosition is { } pos ? Board[pos] : null;
     public int PlacedTileCount => Board.Count;
-    public TileDefinition? CurrentTile =>
-        Phase == TurnPhase.PlaceTile && DrawPile.Count > 0 ? DrawPile[0] : null;
-
-    public BoardFeatureGraph BuildFeatureGraph() => BoardFeatureGraph.Build(Board);
-
-    public TilePlacementResult ValidatePlacement(TilePlacement placement)
-    {
-        TileDefinition tile = CurrentTile ??
-            throw new InvalidOperationException("В снимке нет плитки для выкладывания.");
-
-        return TilePlacementValidator.Validate(
-            Board,
-            placement.Position,
-            TileRotation.Rotate(tile, placement.RotationDegrees));
-    }
+    public TileDefinition? CurrentTile => Phase == TurnPhase.PlaceTile ? DrawPile.FirstOrDefault() : null;
 
     public IReadOnlyList<TilePlacement> FindLegalPlacements() =>
-        CurrentTile is { } tile ? TilePlacementValidator.FindLegalPlacements(Board, tile) : [];
+        CurrentTile is { } tile ? _gameBoard.FindLegalPlacements(tile) : [];
 
     public IReadOnlyList<FeatureSegmentRef> FindAvailableMeeplePlacements()
     {
-        if (Phase != TurnPhase.PlaceMeeple || PlacedTilePosition is not { } cell)
+        if (Phase != TurnPhase.PlaceMeeple)
             return [];
 
-        var graph = BuildFeatureGraph();
-        return graph.GetSegmentsAt(cell)
-            .Where(segment => MeeplePlacementValidator.Validate(graph, CurrentPlayer, Meeples, cell, segment).IsAllowed)
-            .ToList().AsReadOnly();
-    }
-
-    public override string ToString()
-    {
-        string deck = DrawPile.Count > 0 ? DrawPile[0].Id : "пусто";
-        return $"Снимок: игроков {Players.Count}, плиток на поле {Board.Count}, " +
-            $"в колоде {DrawPile.Count} (следующая '{deck}'), этап «{TurnPhaseDescription.Describe(Phase)}»";
+        var cell = PlacedTilePosition!.Value;
+        return [.. _gameBoard.GetSegmentsAt(cell).Where(segment => _gameBoard.ValidateMeeple(CurrentPlayer, Meeples, cell, segment).IsAllowed)];
     }
 }

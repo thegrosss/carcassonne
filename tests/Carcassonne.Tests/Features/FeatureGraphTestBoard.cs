@@ -3,26 +3,34 @@ using Carcassonne.Core.Features;
 using Carcassonne.Core.Players;
 using Carcassonne.Core.Meeples;
 using Carcassonne.Core.Tiles;
+using Carcassonne.Core.Scoring;
+using Xunit;
 
 namespace Carcassonne.Tests.Features;
 
 // Вспомогательные данные для тестов связности участков.
 internal static class FeatureGraphTestBoard
 {
+    internal static FeatureScoreResult AssertScore<T>(FeatureScoreResult result) where T : FeatureGroup
+    {
+        Assert.IsType<T>(result.Feature);
+        return result;
+    }
+
     internal static readonly Player First = new("first");
     internal static readonly Player Second = new("second");
     internal static FeatureSegmentRef Road(BoardPosition position, string featureId = "road") => new(position, featureId);
     internal static FeatureSegmentRef City(BoardPosition position, string featureId = "city") => new(position, featureId);
     internal static MeeplePlacement Meeple(Player player, FeatureSegmentRef segment) => new(player.Id, segment);
 
-    internal static BoardFeatureGraph Graph(params (BoardPosition Position, TileDefinition Tile)[] tiles) =>
-        BoardFeatureGraph.Build(Create(tiles));
+    internal static GameBoard Graph(params (BoardPosition Position, TileDefinition Tile)[] tiles) =>
+        new GameBoard(Create(tiles));
 
     public static Dictionary<BoardPosition, TileDefinition> Create(params (BoardPosition Position, TileDefinition Tile)[] tiles) =>
         tiles.ToDictionary(entry => entry.Position, entry => entry.Tile);
 
     public static TileDefinition Rotated(TileDefinition tile, int quarterTurns) =>
-        TileRotation.Rotate(tile, (quarterTurns % 4) * 90);
+        tile.Rotate((quarterTurns % 4) * 90);
 
     // Синтетическая плитка с двумя дорожными тупиками: схема их не соединяет,
     // поэтому участки должны остаться разными объектами.

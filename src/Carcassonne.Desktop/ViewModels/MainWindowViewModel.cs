@@ -1,5 +1,6 @@
 using System.IO;
 using Carcassonne.Application.Game;
+using Carcassonne.Core.Game;
 using Carcassonne.Desktop.Navigation;
 using ReactiveUI;
 
@@ -39,7 +40,7 @@ public class MainWindowViewModel : ReactiveObject, INavigator
     public void ShowGame(IReadOnlyList<GameRosterEntry> players)
     {
         string[] names = [.. players.Select(entry => entry.Name)];
-        CurrentScreen = new GameScreenViewModel(players, DemoPosition.CreateShuffledSession(names), ShowMainMenu, _saveFile);
+        CurrentScreen = new GameScreenViewModel(players, new GameSession(GameSetup.CreateDemo(names, shuffle: true)), ShowMainMenu, _saveFile);
     }
 
     private MainMenuViewModel CreateMenu() => new(this, _exit, _saveFile.Exists ? LoadGameAsync : null);
@@ -48,8 +49,8 @@ public class MainWindowViewModel : ReactiveObject, INavigator
     {
         var menu = CurrentScreen;
         var saved = await _saveFile.LoadAsync();
-        var players = saved.Session.State.Players.Select((player, index) =>
-            new GameRosterEntry(index + 1, player.Id, PlayerPalette.ByKey(saved.Colors[index]))).ToArray();
+        GameRosterEntry[] players = [.. saved.Session.State.Players.Select((player, index) =>
+            new GameRosterEntry(index + 1, player.Id, PlayerPalette.ByKey(saved.Colors[index])))];
 
         if (ReferenceEquals(CurrentScreen, menu))
             CurrentScreen = new GameScreenViewModel(players, saved.Session, ShowMainMenu, _saveFile, saved.Selection);

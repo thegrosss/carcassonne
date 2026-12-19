@@ -33,25 +33,6 @@ public class GameSessionTests
         });
     }
 
-    [Fact]
-    public void PlaceTileReturnsTheUpdatedState()
-    {
-        GameActionResult result = session.PlaceTile(new TilePlacement(South, 0));
-
-        Assert.True(result.IsSuccess);
-        Assert.Null(result.Error);
-        Assert.Same(session.State, result.State);
-        Assert.Equal(TurnPhase.PlaceMeeple, result.State.CurrentPhase);
-        Assert.Same(SampleTiles.RoadEnd, result.State.Board[South]);
-        Assert.Equal(1, result.State.Deck.Count);
-        var snapshot = session.Snapshot();
-        Assert.Equal(South, result.State.PlacedTilePosition);
-        Assert.Equal(South, snapshot.PlacedTilePosition);
-        Assert.Equal(TurnPhase.PlaceMeeple, snapshot.Phase);
-        Assert.Single(snapshot.DrawPile);
-        Assert.Same(result.State.Board[South], snapshot.Board[South]);
-    }
-
     [Theory]
     [InlineData(0, 1, 45, "90")]
     [InlineData(0, 0, 0, "занята")]
@@ -79,6 +60,8 @@ public class GameSessionTests
         Assert.Same(SampleTiles.StraightRoad, result.State.CurrentTile);
         Assert.Equal(1, result.State.Deck.Count);
         Assert.Single(result.State.Board);
+        Assert.Equal("red", result.State.CurrentPlayer.Id);
+        AssertRefused(session, session.DiscardTile, "есть куда выложить");
     }
 
     [Fact]
@@ -98,14 +81,14 @@ public class GameSessionTests
     }
 
     [Fact]
-    public async Task PlaceMeepleOnAnOccupiedFeatureIsRefused()
+    public void PlaceMeepleOnAnOccupiedFeatureIsRefused()
     {
         GameSession session = Session(SampleTiles.RoadEnd, SampleTiles.RoadEnd);
         Assert.True(session.PlaceTile(new TilePlacement(West, RoadToEast)).IsSuccess);
         Assert.True(session.PlaceMeeple(new FeatureSegmentRef(West, "road")).IsSuccess);
         Assert.True(session.PassTurn().IsSuccess);
         Assert.True(session.PlaceTile(new TilePlacement(East, RoadToWest)).IsSuccess);
-        var available = await session.FindAvailableMeeplePlacementsAsync();
+        var available = session.Snapshot().FindAvailableMeeplePlacements();
         Assert.Equal(new FeatureSegmentRef(East, "field"), Assert.Single(available));
         AssertRefused(session, () => session.PlaceMeeple(new FeatureSegmentRef(East, "road")), "уже стоит фигурка");
     }
@@ -155,12 +138,26 @@ public class GameSessionTests
         AssertRefused(session, session.PassTurn, "этап");
         AssertRefused(session, () => session.PlaceMeeple(new(South, "road")), "этап");
 
-        Assert.True(session.PlaceTile(new(South, 0)).IsSuccess);
+        AssertRefused(session, session.DiscardTile, "есть куда выложить");
+        var placed = session.PlaceTile(new(South, 0));
+        Assert.True(placed.IsSuccess);
+        Assert.Null(placed.Error);
+        Assert.Same(session.State, placed.State);
+        Assert.Equal(South, placed.State.PlacedTilePosition);
+        Assert.Equal(TurnPhase.PlaceMeeple, placed.State.CurrentPhase);
+        Assert.Same(SampleTiles.RoadEnd, placed.State.Board[South]);
+        Assert.Single(placed.State.Deck.Remaining);
         AssertRefused(session, session.DiscardTile, "этап");
         AssertRefused(session, session.PassTurn, "этап");
         AssertRefused(session, () => session.PlaceTile(new(West, RoadToEast)), "этап");
         AssertRefused(session, () => session.PlaceMeeple(new(new(9, 9), "road")), "нет участка");
         Assert.True(session.SkipMeeple().IsSuccess);
+        AssertRefused(session, session.SkipMeeple, "этап");
+        AssertRefused(session, () => session.PlaceMeeple(new(South, "road")), "этап");
+        AssertRefused(session, () => session.PlaceTile(new(West, RoadToEast)), "этап");
+        Assert.True(session.PassTurn().IsSuccess);
+        AssertRefused(session, session.PassTurn, "этап");
+        Assert.Equal("blue", session.State.CurrentPlayer.Id);
     }
 
     [Fact]
@@ -179,6 +176,8 @@ public class GameSessionTests
         Assert.Equal("blue", session.State.CurrentPlayer.Id);
         Assert.Same(SampleTiles.Monastery, session.State.CurrentTile);
         Assert.Equal("red", Assert.Single(session.State.Meeples).PlayerId);
+        Assert.Equal(session.State.Players[0].MeepleSupply - 1, session.State.Players[0].AvailableMeeples(session.State.Meeples));
+        Assert.Equal(session.State.Players[1].MeepleSupply, session.State.Players[1].AvailableMeeples(session.State.Meeples));
 
         // Из колоды ушла только выложенная плитка, порядок остальных сохранился.
         Assert.Equal(2, session.State.Deck.Count);
@@ -191,34 +190,22 @@ public class GameSessionTests
     public async Task FindLegalPlacementsAsyncSearchesTheSnapshotTakenWhenCalled()
     {
         IReadOnlyList<TilePlacement> expected =
-            TilePlacementValidator.FindLegalPlacements(session.State.Board, SampleTiles.RoadEnd);
+            new GameBoard(session.State.Board).FindLegalPlacements(SampleTiles.RoadEnd);
 
         Task<IReadOnlyList<TilePlacement>> search = session.FindLegalPlacementsAsync();
 
         // Пока поиск идёт, партия уже ушла вперёд — но результат должен описывать прежний снимок.
         Assert.True(session.PlaceTile(new TilePlacement(South, 0)).IsSuccess);
+        Assert.Empty(await session.FindLegalPlacementsAsync());
         Assert.True(session.SkipMeeple().IsSuccess);
         Assert.True(session.PassTurn().IsSuccess);
 
         IReadOnlyList<TilePlacement> found = await search;
+        Assert.NotEmpty(await session.FindLegalPlacementsAsync());
 
         Assert.NotEmpty(found);
         Assert.Equal(expected, found);
         Assert.Equal("blue", session.State.CurrentPlayer.Id);
-    }
-
-    [Fact]
-    public async Task FindLegalPlacementsAsyncIsEmptyOutsideTheTilePhase()
-    {
-        Assert.True(session.PlaceTile(new TilePlacement(South, 0)).IsSuccess);
-
-        Assert.Empty(await session.FindLegalPlacementsAsync());
-
-        Assert.True(session.SkipMeeple().IsSuccess);
-        Assert.True(session.PassTurn().IsSuccess);
-
-        // Blue получил следующую плитку — поиск снова работает.
-        Assert.NotEmpty(await session.FindLegalPlacementsAsync());
     }
 
     [Fact]
@@ -242,36 +229,5 @@ public class GameSessionTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => session.FindLegalPlacementsAsync(cancellation.Token));
-    }
-
-    [Fact]
-    public async Task FindAvailableMeeplePlacementsAsyncFindsTheFeaturesOfThePlacedTile()
-    {
-        GameSession session = Session(SampleTiles.Monastery, SampleTiles.Monastery);
-
-        Assert.Empty(await session.FindAvailableMeeplePlacementsAsync());
-
-        Assert.True(session.PlaceTile(new TilePlacement(South, 0)).IsSuccess);
-        IReadOnlyList<FeatureSegmentRef> segments = await session.FindAvailableMeeplePlacementsAsync();
-
-        Assert.Equal(2, segments.Count);
-        Assert.Contains(new FeatureSegmentRef(South, "monastery"), segments);
-        Assert.Contains(new FeatureSegmentRef(South, "field"), segments);
-        Assert.True(session.SkipMeeple().IsSuccess);
-        Assert.Empty(await session.FindAvailableMeeplePlacementsAsync());
-    }
-
-    [Fact]
-    public void SessionCanStartFromASetupAndRejectsNull()
-    {
-        GameSession session = new(new GameSetup(
-            [new Player("red"), new Player("blue")],
-            [SampleTiles.Monastery]));
-
-        Assert.Equal("red", session.State.CurrentPlayer.Id);
-        Assert.Same(SampleTiles.Monastery, session.State.CurrentTile);
-
-        Assert.Throws<ArgumentNullException>(() => new GameSession((GameState)null!));
-        Assert.Throws<ArgumentNullException>(() => new GameSession((GameSetup)null!));
     }
 }

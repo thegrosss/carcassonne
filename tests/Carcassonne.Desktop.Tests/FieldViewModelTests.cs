@@ -14,7 +14,7 @@ public class FieldViewModelTests
     [Fact]
     public void FieldShowsTheTilesAndTheTileOfTheTurn()
     {
-        GameSnapshot snapshot = DemoPosition.CreateSession(["Аня", "Боря"]).Snapshot();
+        GameSnapshot snapshot = new GameSession(GameSetup.CreateDemo(["Аня", "Боря"])).Snapshot();
 
         var field = new FieldViewModel(snapshot, _ => { });
 
@@ -23,7 +23,7 @@ public class FieldViewModelTests
         Assert.All(
             BoardGeometry.Sides,
             side => Assert.Equal(
-                TileRotation.Rotate(snapshot.CurrentTile!, field.Rotation).GetSide(side),
+                snapshot.CurrentTile!.Rotate(field.Rotation).GetSide(side),
                 field.RotatedTile!.GetSide(side)));
         Assert.NotEmpty(field.Placements);
         Assert.Equal(snapshot.FindLegalPlacements().Count, field.Placements.Count);
@@ -110,7 +110,7 @@ public class FieldViewModelTests
         foreach (int angle in new[] { 0, 90, 180, 270 })
         {
             Assert.Equal(angle, field.Rotation);
-            var expected = TileRotation.Rotate(field.Tile!, angle);
+            var expected = field.Tile!.Rotate(angle);
             Assert.All(BoardGeometry.Sides, side => Assert.Equal(expected.GetSide(side), field.RotatedTile!.GetSide(side)));
             Assert.Equal(field.Placements.Where(p => p.RotationDegrees == angle).Select(p => p.Position), field.Cells);
             if (angle == 90)
@@ -157,7 +157,7 @@ public class FieldViewModelTests
         screen.Field.PlaceTile.Execute(null);
 
         GameSnapshot after = session.Snapshot();
-        TileDefinition expected = TileRotation.Rotate(tile, selected.RotationDegrees);
+        TileDefinition expected = tile.Rotate(selected.RotationDegrees);
         TileDefinition placed = after.Board[selected.Position];
 
         Assert.Equal(90, selected.RotationDegrees);
@@ -216,8 +216,8 @@ public class FieldViewModelTests
     }
 
     private static FieldViewModel CreateField() =>
-        new(DemoPosition.CreateSession(["Аня", "Боря"]).Snapshot(), _ => { });
+        new(new GameSession(GameSetup.CreateDemo(["Аня", "Боря"])).Snapshot(), _ => { });
 
     private static FieldViewModel CreateField(params TileDefinition[] drawPile) =>
-        new(GameState.Start(GameSetup.CreateDemo(["Аня", "Боря"], drawPile)).CaptureSnapshot(), _ => { });
+        new(new GameState(GameSetup.CreateDemo(["Аня", "Боря"], drawPile)).CaptureSnapshot(), _ => { });
 }

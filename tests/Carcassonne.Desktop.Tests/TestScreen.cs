@@ -15,7 +15,7 @@ internal static class TestScreen
         var roster = Roster;
         var names = roster.Select(entry => entry.Name).ToArray();
         session = drawPile.Length == 0
-            ? DemoPosition.CreateSession(names)
+            ? new GameSession(GameSetup.CreateDemo(names))
             : new GameSession(GameSetup.CreateDemo(names, drawPile));
 
         return new GameScreenViewModel(roster, session, () => { }, searchInBackground: false);

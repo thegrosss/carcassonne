@@ -1,3 +1,5 @@
+using static Carcassonne.Tests.Features.FeatureGraphTestBoard;
+using Carcassonne.Core.Board;
 using Carcassonne.Core.Features;
 using Carcassonne.Core.Meeples;
 using Carcassonne.Core.Scoring;
@@ -15,17 +17,17 @@ public class FieldScoringTests
     [InlineData(2)]
     public void OnlyCompletedCitiesOnTheFieldCount(int completedCities)
     {
-        var board = FeatureGraphTestBoard.Create((new(0, 0), TileRotation.Rotate(SampleTiles.SplitCities, 90)));
+        var board = FeatureGraphTestBoard.Create((new(0, 0), SampleTiles.SplitCities.Rotate(90)));
         if (completedCities >= 1)
-            board[new(1, 0)] = TileRotation.Rotate(SampleTiles.CityEndWithPennant, 270);
+            board[new(1, 0)] = SampleTiles.CityEndWithPennant.Rotate(270);
         if (completedCities == 2)
-            board[new(-1, 0)] = TileRotation.Rotate(SampleTiles.CityEnd, 90);
+            board[new(-1, 0)] = SampleTiles.CityEnd.Rotate(90);
 
         var farmer = new MeeplePlacement("red", new(new(0, 0), "field"));
-        var scores = FinalScoring.Collect(BoardFeatureGraph.Build(board), [farmer]);
-        var result = Assert.IsType<FieldScoreResult>(Assert.Single(scores));
+        var scores = new FeatureScoring(new GameBoard(board), [farmer]).FinalScores();
+        var result = AssertScore<FieldGroup>(Assert.Single(scores));
 
-        Assert.Equal(completedCities, result.CompletedCityCount);
+        Assert.Equal(completedCities, result.Points / 3);
         Assert.Equal(3 * completedCities, Assert.Single(result.Scorers).Points);
         Assert.Empty(result.MeeplesToReturn);
     }
@@ -36,8 +38,8 @@ public class FieldScoringTests
     public void MergedFieldCountsTheSameCityOnceAndPaysTheMajority(bool extraRedFarmer)
     {
         // Поле огибает закрытый город через две плитки слева и касается обеих его половин.
-        var graph = BoardFeatureGraph.Build(FeatureGraphTestBoard.Create(
-            (new(0, 0), TileRotation.Rotate(SampleTiles.CityEnd, 180)),
+        var graph = new GameBoard(FeatureGraphTestBoard.Create(
+            (new(0, 0), SampleTiles.CityEnd.Rotate(180)),
             (new(0, 1), SampleTiles.CityEnd),
             (new(-1, 0), SampleTiles.Monastery),
             (new(-1, 1), SampleTiles.Monastery)));
@@ -49,9 +51,9 @@ public class FieldScoringTests
         if (extraRedFarmer)
             farmers.Add(new("red", new(new(-1, 0), "field")));
 
-        var result = Assert.IsType<FieldScoreResult>(Assert.Single(FinalScoring.Collect(graph, farmers)));
+        var result = AssertScore<FieldGroup>(Assert.Single(new FeatureScoring(graph, farmers).FinalScores()));
 
-        Assert.Equal(1, result.CompletedCityCount);
+        Assert.Equal(1, result.Points / 3);
         string[] leaders = extraRedFarmer ? ["red"] : ["blue", "red"];
         Assert.Equal(leaders, result.Scorers.Select(score => score.PlayerId));
         Assert.All(result.Scorers, score => Assert.Equal(3, score.Points));
@@ -60,8 +62,8 @@ public class FieldScoringTests
     [Fact]
     public void SeparateFieldsCanBothScoreTheSameCity()
     {
-        var graph = BoardFeatureGraph.Build(FeatureGraphTestBoard.Create(
-            (new(0, -1), TileRotation.Rotate(SampleTiles.CityEnd, 180)),
+        var graph = new GameBoard(FeatureGraphTestBoard.Create(
+            (new(0, -1), SampleTiles.CityEnd.Rotate(180)),
             (new(0, 0), SampleTiles.CityAcross),
             (new(0, 1), SampleTiles.CityEnd)));
         MeeplePlacement[] farmers =
@@ -70,7 +72,7 @@ public class FieldScoringTests
             new("blue", new(new(0, 0), "east-field"))
         ];
 
-        var results = FinalScoring.Collect(graph, farmers);
+        var results = new FeatureScoring(graph, farmers).FinalScores();
 
         Assert.Equal(2, results.Count);
         Assert.All(results, field => Assert.Equal(3, Assert.Single(field.Scorers).Points));
