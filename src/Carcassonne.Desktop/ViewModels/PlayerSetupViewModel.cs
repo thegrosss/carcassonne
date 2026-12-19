@@ -6,25 +6,18 @@ using ReactiveUI;
 
 namespace Carcassonne.Desktop.ViewModels;
 
-/// <summary>Экран настройки партии: игроки, их имена и цвета.</summary>
 public class PlayerSetupViewModel : ScreenViewModel
 {
-    /// <summary>Предельная длина имени игрока.</summary>
     public const int MaxNameLength = 20;
 
     private readonly INavigator _navigator;
-    private readonly ObservableCollection<PlayerDraft> _players = [];
-    private readonly ReadOnlyObservableCollection<PlayerDraft> _playersView;
     private bool _canAddPlayer;
     private bool _canStartGame;
 
-    /// <summary>Создаёт экран с двумя игроками по умолчанию.</summary>
     public PlayerSetupViewModel(INavigator navigator)
         : base("Настройка партии")
     {
         _navigator = navigator;
-        _playersView = new ReadOnlyObservableCollection<PlayerDraft>(_players);
-
         AddPlayer = ReactiveCommand.Create(AddNewPlayer);
         StartGame = ReactiveCommand.Create(StartNewGame, this.WhenAnyValue(screen => screen.CanStartGame));
         Back = ReactiveCommand.Create(navigator.ShowMainMenu);
@@ -33,26 +26,20 @@ public class PlayerSetupViewModel : ScreenViewModel
         AddNewPlayer();
     }
 
-    /// <summary>Игроки в порядке хода.</summary>
-    public ReadOnlyObservableCollection<PlayerDraft> Players => _playersView;
+    public ObservableCollection<PlayerDraft> Players { get; } = [];
 
-    /// <summary>Добавить игрока.</summary>
     public ICommand AddPlayer { get; }
 
-    /// <summary>Начать партию с текущим составом.</summary>
     public ICommand StartGame { get; }
 
-    /// <summary>Возврат в главное меню.</summary>
     public ICommand Back { get; }
 
-    /// <summary>Можно добавить ещё одного игрока.</summary>
     public bool CanAddPlayer
     {
         get => _canAddPlayer;
         private set => this.RaiseAndSetIfChanged(ref _canAddPlayer, value);
     }
 
-    /// <summary>Состав заполнен и партию можно начать.</summary>
     public bool CanStartGame
     {
         get => _canStartGame;
@@ -61,87 +48,72 @@ public class PlayerSetupViewModel : ScreenViewModel
 
     internal void SelectColor(PlayerDraft player, PlayerColorOption color)
     {
-        if (_players.Any(other => !ReferenceEquals(other, player) && other.Color == color))
+        if (Players.Any(other => other != player && other.Color == color))
             return;
 
-        player.ApplyColor(color);
+        player.Color = color;
         Refresh();
     }
 
     internal void RemovePlayer(PlayerDraft player)
     {
-        if (_players.Count <= GameSetup.MinPlayers)
+        if (Players.Count <= GameSetup.MinPlayers)
             return;
 
-        _players.Remove(player);
+        Players.Remove(player);
         Refresh();
     }
 
     internal void Refresh()
     {
-        for (int index = 0; index < _players.Count; index++)
-            _players[index].SetNumber(index + 1);
-
-        var usedColors = new HashSet<string>(_players.Select(player => player.Color.Key), StringComparer.Ordinal);
-        foreach (PlayerDraft player in _players)
+        for (int index = 0; index < Players.Count; index++)
         {
-            foreach (ColorChoice choice in player.ColorChoices)
+            var player = Players[index];
+            player.Number = index + 1;
+            player.CanRemove = Players.Count > GameSetup.MinPlayers;
+            foreach (var choice in player.ColorChoices)
             {
-                choice.IsSelected = ReferenceEquals(choice.Option, player.Color);
-                choice.IsAvailable = choice.IsSelected || !usedColors.Contains(choice.Option.Key);
+                choice.IsSelected = choice.Option == player.Color;
+                choice.IsAvailable = choice.IsSelected || Players.All(other => other.Color != choice.Option);
             }
+            player.SetError(NameError(player));
         }
 
-        string[] names = [.. _players.Select(player => player.Name.Trim())];
-        var repeatedNames = names
-            .Where(name => name.Length > 0)
-            .GroupBy(name => name, StringComparer.OrdinalIgnoreCase)
-            .Where(group => group.Count() > 1)
-            .Select(group => group.Key)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        CanAddPlayer = Players.Count < GameSetup.MaxPlayers;
+        CanStartGame = Players.Count >= GameSetup.MinPlayers && Players.All(player => !player.HasError);
+    }
 
-        bool namesAreValid = true;
-        for (int index = 0; index < _players.Count; index++)
-        {
-            string name = names[index];
-            string hint = name.Length switch
-            {
-                0 => "Введите имя игрока.",
-                _ when name.Length > MaxNameLength => $"Имя не длиннее {MaxNameLength} символов.",
-                _ when repeatedNames.Contains(name) => "Такое имя уже есть.",
-                _ => string.Empty
-            };
+    private string NameError(PlayerDraft player)
+    {
+        string name = player.Name.Trim();
+        if (name.Length == 0)
+            return "Введите имя игрока.";
+        if (name.Length > MaxNameLength)
+            return $"Имя не длиннее {MaxNameLength} символов.";
 
-            _players[index].SetError(hint.Length > 0, hint);
-            namesAreValid &= hint.Length == 0;
-        }
-
-        foreach (PlayerDraft player in _players)
-            player.SetCanRemove(_players.Count > GameSetup.MinPlayers);
-
-        CanAddPlayer = _players.Count < GameSetup.MaxPlayers;
-        CanStartGame = namesAreValid && _players.Count >= GameSetup.MinPlayers;
+        bool repeated = Players.Any(other => other != player &&
+            string.Equals(other.Name.Trim(), name, StringComparison.OrdinalIgnoreCase));
+        return repeated ? "Такое имя уже есть." : string.Empty;
     }
 
     private void AddNewPlayer()
     {
-        if (_players.Count >= GameSetup.MaxPlayers)
+        if (Players.Count >= GameSetup.MaxPlayers)
             return;
 
-        _players.Add(new PlayerDraft(this, _players.Count + 1, NextDefaultName(), FreeColor()));
+        Players.Add(new PlayerDraft(this, Players.Count + 1, NextDefaultName(), FreeColor()));
         Refresh();
     }
 
     private PlayerColorOption FreeColor() =>
-        PlayerPalette.All.FirstOrDefault(option => _players.All(player => !ReferenceEquals(player.Color, option)))
-        ?? PlayerPalette.All[0];
+        PlayerPalette.All.First(option => Players.All(player => player.Color != option));
 
     private string NextDefaultName()
     {
         for (int number = 1; ; number++)
         {
             string candidate = $"Игрок {number}";
-            if (_players.All(player => !string.Equals(player.Name.Trim(), candidate, StringComparison.OrdinalIgnoreCase)))
+            if (Players.All(player => !string.Equals(player.Name.Trim(), candidate, StringComparison.OrdinalIgnoreCase)))
                 return candidate;
         }
     }
@@ -151,11 +123,8 @@ public class PlayerSetupViewModel : ScreenViewModel
         if (!CanStartGame)
             return;
 
-        GameRosterEntry[] roster =
-        [
-            .. _players.Select((player, index) => new GameRosterEntry(index + 1, player.Name.Trim(), player.Color))
-        ];
-
-        _navigator.ShowGame(roster);
+        _navigator.ShowGame([.. Players.Select(player => new GameRosterEntry(player.Number, player.Name.Trim(), player.Color))]);
     }
 }
+
+public sealed record GameRosterEntry(int Number, string Name, PlayerColorOption Color);

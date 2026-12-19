@@ -14,14 +14,14 @@ public partial class BoardView : UserControl
 {
     private const double TileSize = TileArtwork.Size;
     private const double FeatureMarkerSize = 24;
-    private readonly MatrixTransform boardTransform = new();
-    private readonly Dictionary<BoardPosition, (TileDefinition Tile, Canvas Layer)> featureLayers = new();
-    private readonly Dictionary<BoardPosition, Border> placementCells = new();
-    private TileDefinition? placementTile;
-    private BoardPosition topLeftCell;
-    private Point? dragPoint;
-    private Border? previewHighlight;
-    private Grid? pendingPreview;
+    private readonly MatrixTransform _boardTransform = new();
+    private readonly Dictionary<BoardPosition, Canvas> _featureLayers = [];
+    private readonly Dictionary<BoardPosition, Border> _placementCells = [];
+    private TileDefinition? _placementTile;
+    private BoardPosition _topLeftCell;
+    private Point? _dragPoint;
+    private Border? _previewHighlight;
+    private Grid? _pendingPreview;
 
     public event Action<BoardPosition>? CellSelected;
     public event Action<FeatureSegmentRef>? FeatureSelected;
@@ -29,36 +29,36 @@ public partial class BoardView : UserControl
     public BoardView()
     {
         InitializeComponent();
-        BoardCanvas.RenderTransform = boardTransform;
+        BoardCanvas.RenderTransform = _boardTransform;
     }
 
     public void ShowTiles(IReadOnlyDictionary<BoardPosition, TileDefinition> tiles)
     {
         ClearPreview();
-        pendingPreview = null;
-        placementCells.Clear();
-        placementTile = null;
-        featureLayers.Clear();
+        _pendingPreview = null;
+        _placementCells.Clear();
+        _placementTile = null;
+        _featureLayers.Clear();
         BoardCanvas.Children.Clear();
         BoardCanvas.Width = 0;
         BoardCanvas.Height = 0;
-        topLeftCell = default;
+        _topLeftCell = default;
         if (tiles.Count == 0)
             return;
 
-        topLeftCell = new BoardPosition(
+        _topLeftCell = new BoardPosition(
             tiles.Keys.Min(position => position.X),
             tiles.Keys.Min(position => position.Y));
 
-        BoardCanvas.Width = (tiles.Keys.Max(position => position.X) - (double)topLeftCell.X + 1) * TileSize;
-        BoardCanvas.Height = (tiles.Keys.Max(position => position.Y) - (double)topLeftCell.Y + 1) * TileSize;
+        BoardCanvas.Width = (tiles.Keys.Max(position => position.X) - (double)_topLeftCell.X + 1) * TileSize;
+        BoardCanvas.Height = (tiles.Keys.Max(position => position.Y) - (double)_topLeftCell.Y + 1) * TileSize;
 
         foreach (var (position, tile) in tiles)
         {
             Grid tileView = CreateTile(tile);
             var layer = new Canvas();
             tileView.Children.Add(layer);
-            featureLayers.Add(position, (tile, layer));
+            _featureLayers.Add(position, layer);
             AddToCell(tileView, position);
         }
     }
@@ -71,39 +71,31 @@ public partial class BoardView : UserControl
     {
         var playersBySegment = meeples.ToDictionary(meeple => meeple.Segment, meeple => meeple.PlayerId);
 
-        foreach (var (position, tileView) in featureLayers)
+        foreach (Canvas layer in _featureLayers.Values)
+            layer.Children.Clear();
+
+        foreach (var (segment, anchor) in featureAnchors)
         {
-            tileView.Layer.Children.Clear();
-            foreach (TileFeature feature in tileView.Tile.Features)
+            bool chosen = segment == selected;
+            var marker = new Border
             {
-                var segment = new FeatureSegmentRef(position, feature.Id);
-                if (!featureAnchors.TryGetValue(segment, out Point anchor))
-                    continue;
+                Width = FeatureMarkerSize,
+                Height = FeatureMarkerSize,
+                Background = chosen ? Brushes.Gold : Brushes.FloralWhite,
+                BorderBrush = chosen ? Brushes.SaddleBrown : Brushes.SlateGray,
+                BorderThickness = new Thickness(chosen ? 3 : 1),
+                CornerRadius = new CornerRadius(FeatureMarkerSize / 2),
+                Cursor = Cursors.Hand,
+                Tag = segment,
+                ToolTip = segment.FeatureId
+            };
 
-                bool chosen = segment == selected;
-                var marker = new Border
-                {
-                    Width = FeatureMarkerSize,
-                    Height = FeatureMarkerSize,
-                    Background = chosen ? Brushes.Gold : Brushes.FloralWhite,
-                    BorderBrush = chosen ? Brushes.SaddleBrown : Brushes.SlateGray,
-                    BorderThickness = new Thickness(chosen ? 3 : 1),
-                    CornerRadius = new CornerRadius(FeatureMarkerSize / 2),
-                    Cursor = Cursors.Hand,
-                    Tag = segment,
-                    ToolTip = feature.Id
-                };
+            if (playersBySegment.TryGetValue(segment, out string? playerId))
+                marker.Child = CreateMeeple(playerColors[playerId]);
 
-                if (playersBySegment.TryGetValue(segment, out string? playerId))
-                {
-                    Brush color = playerColors.TryGetValue(playerId, out Brush? brush) ? brush : Brushes.DarkSlateGray;
-                    marker.Child = CreateMeeple(color);
-                }
-
-                Canvas.SetLeft(marker, anchor.X * TileSize - FeatureMarkerSize / 2);
-                Canvas.SetTop(marker, anchor.Y * TileSize - FeatureMarkerSize / 2);
-                tileView.Layer.Children.Add(marker);
-            }
+            Canvas.SetLeft(marker, anchor.X * TileSize - FeatureMarkerSize / 2);
+            Canvas.SetTop(marker, anchor.Y * TileSize - FeatureMarkerSize / 2);
+            _featureLayers[segment.Position].Children.Add(marker);
         }
     }
 
@@ -130,11 +122,11 @@ public partial class BoardView : UserControl
     public void ShowPlacements(TileDefinition? tile, IReadOnlyList<BoardPosition> cells)
     {
         ClearPreview();
-        foreach (Border highlight in placementCells.Values)
+        foreach (Border highlight in _placementCells.Values)
             BoardCanvas.Children.Remove(highlight);
 
-        placementCells.Clear();
-        placementTile = tile;
+        _placementCells.Clear();
+        _placementTile = tile;
         if (tile is null)
             return;
 
@@ -149,38 +141,37 @@ public partial class BoardView : UserControl
                 BorderThickness = new Thickness(1),
                 IsHitTestVisible = false
             };
-            placementCells.Add(cell, highlight);
+            _placementCells.Add(cell, highlight);
             AddToCell(highlight, cell);
         }
     }
 
     public void PreviewPlacementAt(Point point)
     {
-        if (GetCellAt(point) is not BoardPosition cell ||
-            placementTile is not { } tile ||
-            !placementCells.TryGetValue(cell, out Border? highlight))
+        if (_placementTile is not { } tile ||
+            !_placementCells.TryGetValue(GetCellAt(point), out Border? highlight))
         {
             ClearPreview();
             return;
         }
 
-        if (previewHighlight == highlight)
+        if (_previewHighlight == highlight)
             return;
 
         ClearPreview();
         Grid preview = CreateTile(tile, TileSize - 2);
         preview.Opacity = 0.7;
         highlight.Child = preview;
-        previewHighlight = highlight;
+        _previewHighlight = highlight;
     }
 
     private void ClearPreview()
     {
-        if (previewHighlight is null)
+        if (_previewHighlight is null)
             return;
 
-        previewHighlight.Child = null;
-        previewHighlight = null;
+        _previewHighlight.Child = null;
+        _previewHighlight = null;
     }
 
     // Плитка занимает клетку целиком, как и выложенная, поэтому рисунок и рамка не съезжают.
@@ -196,17 +187,17 @@ public partial class BoardView : UserControl
             BorderThickness = new Thickness(2),
             IsHitTestVisible = false
         });
-        pendingPreview = pending;
+        _pendingPreview = pending;
         AddToCell(pending, position);
     }
 
     public void ClearPendingPlacement()
     {
-        if (pendingPreview is null)
+        if (_pendingPreview is null)
             return;
 
-        BoardCanvas.Children.Remove(pendingPreview);
-        pendingPreview = null;
+        BoardCanvas.Children.Remove(_pendingPreview);
+        _pendingPreview = null;
     }
 
     public void CenterOn(BoardPosition position)
@@ -215,15 +206,15 @@ public partial class BoardView : UserControl
             return;
 
         var center = new Point(
-            (position.X - (double)topLeftCell.X + 0.5) * TileSize,
-            (position.Y - (double)topLeftCell.Y + 0.5) * TileSize);
+            (position.X - (double)_topLeftCell.X + 0.5) * TileSize,
+            (position.Y - (double)_topLeftCell.Y + 0.5) * TileSize);
 
         // Холст выровнен по центру, а разметка после смены размера поля ещё старая,
         // поэтому его место на экране считаем сами.
         var origin = new Point(
             (ActualWidth - BoardCanvas.Width) / 2,
             (ActualHeight - BoardCanvas.Height) / 2);
-        Point scaled = boardTransform.Matrix.Transform(center);
+        Point scaled = _boardTransform.Matrix.Transform(center);
         Point onScreen = new(origin.X + scaled.X, origin.Y + scaled.Y);
 
         // Сдвиг поля задаётся в точках экрана, поэтому масштаб тут не участвует.
@@ -232,37 +223,34 @@ public partial class BoardView : UserControl
 
     private void AddToCell(FrameworkElement element, BoardPosition position)
     {
-        Canvas.SetLeft(element, (position.X - (double)topLeftCell.X) * TileSize);
-        Canvas.SetTop(element, (position.Y - (double)topLeftCell.Y) * TileSize);
+        Canvas.SetLeft(element, (position.X - (double)_topLeftCell.X) * TileSize);
+        Canvas.SetTop(element, (position.Y - (double)_topLeftCell.Y) * TileSize);
         BoardCanvas.Children.Add(element);
     }
 
     public void ZoomAt(Point point, int wheelDelta)
     {
-        Matrix matrix = boardTransform.Matrix;
+        Matrix matrix = _boardTransform.Matrix;
         double steps = (double)wheelDelta / Mouse.MouseWheelDeltaForOneLine;
         double scale = Math.Clamp(matrix.M11 * Math.Pow(1.2, steps), 0.5, 3);
         double factor = scale / matrix.M11;
 
         Point local = TranslatePoint(point, BoardCanvas);
         matrix.ScaleAtPrepend(factor, factor, local.X, local.Y);
-        boardTransform.Matrix = matrix;
+        _boardTransform.Matrix = matrix;
     }
 
     public void Pan(Vector offset)
     {
-        Matrix matrix = boardTransform.Matrix;
+        Matrix matrix = _boardTransform.Matrix;
         matrix.Translate(offset.X, offset.Y);
-        boardTransform.Matrix = matrix;
+        _boardTransform.Matrix = matrix;
     }
 
     public void SelectCellAt(Point point)
     {
-        if (GetCellAt(point) is not BoardPosition position)
-            return;
-
         FeatureSegmentRef? feature = GetFeatureAt(point);
-        CellSelected?.Invoke(position);
+        CellSelected?.Invoke(GetCellAt(point));
         if (feature is FeatureSegmentRef segment)
             FeatureSelected?.Invoke(segment);
     }
@@ -281,23 +269,18 @@ public partial class BoardView : UserControl
         return null;
     }
 
-    private BoardPosition? GetCellAt(Point point)
+    private BoardPosition GetCellAt(Point point)
     {
         Point local = TranslatePoint(point, BoardCanvas);
-        double x = topLeftCell.X + Math.Floor(local.X / TileSize);
-        double y = topLeftCell.Y + Math.Floor(local.Y / TileSize);
-
-        if (x is >= int.MinValue and <= int.MaxValue && y is >= int.MinValue and <= int.MaxValue)
-            return new BoardPosition((int)x, (int)y);
-
-        return null;
+        return new BoardPosition(_topLeftCell.X + (int)Math.Floor(local.X / TileSize),
+            _topLeftCell.Y + (int)Math.Floor(local.Y / TileSize));
     }
 
     private void OnBoardMouseWheel(object sender, MouseWheelEventArgs e)
     {
         Point current = e.GetPosition(this);
         ZoomAt(current, e.Delta);
-        if (dragPoint is null)
+        if (_dragPoint is null)
             PreviewPlacementAt(current);
 
         e.Handled = true;
@@ -307,11 +290,11 @@ public partial class BoardView : UserControl
     {
         if (e.ChangedButton == MouseButton.Right && CaptureMouse())
         {
-            dragPoint = e.GetPosition(this);
+            _dragPoint = e.GetPosition(this);
             ClearPreview();
             e.Handled = true;
         }
-        else if (e.ChangedButton == MouseButton.Left && dragPoint is null)
+        else if (e.ChangedButton == MouseButton.Left && _dragPoint is null)
         {
             SelectCellAt(e.GetPosition(this));
             e.Handled = true;
@@ -321,24 +304,21 @@ public partial class BoardView : UserControl
     private void OnBoardMouseMove(object sender, MouseEventArgs e)
     {
         Point current = e.GetPosition(this);
-        if (dragPoint is Point previous)
+        if (_dragPoint is Point previous)
         {
             Pan(current - previous);
-            dragPoint = current;
+            _dragPoint = current;
             return;
         }
 
         PreviewPlacementAt(current);
     }
 
-    private void OnBoardMouseLeave(object sender, MouseEventArgs e)
-    {
-        ClearPreview();
-    }
+    private void OnBoardMouseLeave(object sender, MouseEventArgs e) => ClearPreview();
 
     private void OnBoardMouseUp(object sender, MouseButtonEventArgs e)
     {
-        if (e.ChangedButton != MouseButton.Right || dragPoint is null)
+        if (e.ChangedButton != MouseButton.Right || _dragPoint is null)
             return;
 
         ReleaseMouseCapture();
@@ -348,10 +328,7 @@ public partial class BoardView : UserControl
         e.Handled = true;
     }
 
-    private void OnBoardLostMouseCapture(object sender, MouseEventArgs e)
-    {
-        dragPoint = null;
-    }
+    private void OnBoardLostMouseCapture(object sender, MouseEventArgs e) => _dragPoint = null;
 
     private static Grid CreateTile(TileDefinition tile, double size = TileSize)
     {

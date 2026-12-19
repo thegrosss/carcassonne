@@ -19,7 +19,7 @@ public class TilePlacementValidatorTests
         var position = new BoardPosition(0, -1);
         TileDefinition tile = SampleTiles.RoadEnd.RotateClockwise();
 
-        TilePlacementResult result = TilePlacementValidator.Validate(board, position, tile);
+        PlacementResult result = new GameBoard(board).ValidatePlacement(position, tile);
 
         Assert.True(result.IsAllowed);
         Assert.Null(result.Message);
@@ -32,10 +32,10 @@ public class TilePlacementValidatorTests
         var position = new BoardPosition(0, 0);
         var board = new Dictionary<BoardPosition, TileDefinition> { [position] = SampleTiles.Monastery };
 
-        TilePlacementResult result = TilePlacementValidator.Validate(board, position, SampleTiles.RoadEnd);
+        PlacementResult result = new GameBoard(board).ValidatePlacement(position, SampleTiles.RoadEnd);
 
         Assert.False(result.IsAllowed);
-        Assert.Equal(TilePlacementError.Occupied, result.Error);
+        Assert.Equal(PlacementError.Occupied, result.Error);
         Assert.False(string.IsNullOrWhiteSpace(result.Message));
     }
 
@@ -46,10 +46,10 @@ public class TilePlacementValidatorTests
     {
         var board = new Dictionary<BoardPosition, TileDefinition> { [new(0, 0)] = SampleTiles.Monastery };
 
-        TilePlacementResult result = TilePlacementValidator.Validate(board, new(x, y), SampleTiles.RoadEnd);
+        PlacementResult result = new GameBoard(board).ValidatePlacement(new(x, y), SampleTiles.RoadEnd);
 
         Assert.False(result.IsAllowed);
-        Assert.Equal(TilePlacementError.NoAdjacentTile, result.Error);
+        Assert.Equal(PlacementError.NoAdjacentTile, result.Error);
         Assert.False(string.IsNullOrWhiteSpace(result.Message));
     }
 
@@ -62,10 +62,10 @@ public class TilePlacementValidatorTests
             [new(1, 0)] = SampleTiles.StraightRoad.RotateClockwise()
         };
 
-        TilePlacementResult result = TilePlacementValidator.Validate(board, new(0, 0), SampleTiles.StraightRoad);
+        PlacementResult result = new GameBoard(board).ValidatePlacement(new(0, 0), SampleTiles.StraightRoad);
 
         Assert.False(result.IsAllowed);
-        Assert.Equal(TilePlacementError.SideMismatch, result.Error);
+        Assert.Equal(PlacementError.SideMismatch, result.Error);
         Assert.Contains("(1, 0)", result.Message);
     }
 
@@ -74,9 +74,9 @@ public class TilePlacementValidatorTests
     {
         var board = new Dictionary<BoardPosition, TileDefinition>();
 
-        TilePlacementResult result = TilePlacementValidator.Validate(board, new(0, 0), SampleTiles.Monastery);
+        PlacementResult result = new GameBoard(board).ValidatePlacement(new(0, 0), SampleTiles.Monastery);
 
-        Assert.Equal(TilePlacementError.NoAdjacentTile, result.Error);
+        Assert.Equal(PlacementError.NoAdjacentTile, result.Error);
     }
 
     [Fact]
@@ -84,8 +84,8 @@ public class TilePlacementValidatorTests
     {
         var board = new Dictionary<BoardPosition, TileDefinition> { [new(int.MinValue, 0)] = SampleTiles.Monastery };
 
-        TilePlacementResult result = TilePlacementValidator.Validate(board, new(int.MaxValue, 0), SampleTiles.Monastery);
+        PlacementResult result = new GameBoard(board).ValidatePlacement(new(int.MaxValue, 0), SampleTiles.Monastery);
 
-        Assert.Equal(TilePlacementError.NoAdjacentTile, result.Error);
+        Assert.Equal(PlacementError.NoAdjacentTile, result.Error);
     }
 }

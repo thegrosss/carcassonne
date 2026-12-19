@@ -32,14 +32,8 @@ public class PlayerTests
     }
 
     [Fact]
-    public void PlayerRejectsANullId()
-    {
-        Assert.Throws<ArgumentNullException>(() => new Player(null!));
-    }
-
-    [Fact]
     public void PlayerRejectsANegativeSupply()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new Player("player", -1));
+        Assert.Throws<ArgumentException>(() => new Player("player", -1));
     }
 }

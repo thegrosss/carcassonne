@@ -1,12 +1,9 @@
 using Carcassonne.Core.Board;
+using Carcassonne.Core.Tiles;
 
 namespace Carcassonne.Core.Features;
 
-/// <summary>
-/// Ссылка на отдельный участок (сегмент) плитки, размещённой на поле.
-/// Идентификатор участка уникален в пределах плитки, поэтому пара
-/// «клетка + идентификатор» однозначно определяет сегмент на всём поле.
-/// </summary>
+// Ссылка на участок конкретной плитки на поле.
 public readonly record struct FeatureSegmentRef(BoardPosition Position, string FeatureId)
     : IComparable<FeatureSegmentRef>
 {
@@ -26,3 +23,6 @@ public readonly record struct FeatureSegmentRef(BoardPosition Position, string F
 
     public override string ToString() => $"({Position.X}, {Position.Y}): {FeatureId}";
 }
+
+// Незакрытый выход участка.
+public readonly record struct FeatureExitRef(FeatureSegmentRef Segment, FeatureExit Exit);

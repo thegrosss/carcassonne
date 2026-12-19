@@ -11,7 +11,7 @@ public class FindLegalPlacementsTests
     {
         var board = new Dictionary<BoardPosition, TileDefinition> { [new(0, 0)] = SampleTiles.Monastery };
 
-        IReadOnlyList<TilePlacement> placements = TilePlacementValidator.FindLegalPlacements(board, SampleTiles.RoadEnd);
+        IReadOnlyList<TilePlacement> placements = new GameBoard(board).FindLegalPlacements(SampleTiles.RoadEnd);
 
         TilePlacement[] expected =
         [
@@ -38,7 +38,7 @@ public class FindLegalPlacementsTests
         };
         var sharedCell = new BoardPosition(0, 0);
 
-        IReadOnlyList<TilePlacement> placements = TilePlacementValidator.FindLegalPlacements(board, SampleTiles.Monastery);
+        IReadOnlyList<TilePlacement> placements = new GameBoard(board).FindLegalPlacements(SampleTiles.Monastery);
 
         int[] rotations = placements.Where(placement => placement.Position == sharedCell)
             .Select(placement => placement.RotationDegrees).Order().ToArray();
@@ -55,7 +55,7 @@ public class FindLegalPlacementsTests
             [new(1, 0)] = SampleTiles.StraightRoad.RotateClockwise()
         };
 
-        IReadOnlyList<TilePlacement> placements = TilePlacementValidator.FindLegalPlacements(board, SampleTiles.RoadEnd);
+        IReadOnlyList<TilePlacement> placements = new GameBoard(board).FindLegalPlacements(SampleTiles.RoadEnd);
 
         Assert.DoesNotContain(placements, placement => placement.Position == new BoardPosition(0, 0));
         Assert.Contains(new TilePlacement(new(2, 0), 90), placements);
@@ -70,7 +70,7 @@ public class FindLegalPlacementsTests
             new FeatureExit(TileSide.South), new FeatureExit(TileSide.West));
         var tile = new TileDefinition("test-all-city", TileTerrain.City, TileTerrain.City, TileTerrain.City, TileTerrain.City, city);
 
-        Assert.Empty(TilePlacementValidator.FindLegalPlacements(board, tile));
+        Assert.Empty(new GameBoard(board).FindLegalPlacements(tile));
     }
 
     [Fact]
@@ -78,6 +78,6 @@ public class FindLegalPlacementsTests
     {
         var board = new Dictionary<BoardPosition, TileDefinition>();
 
-        Assert.Empty(TilePlacementValidator.FindLegalPlacements(board, SampleTiles.RoadEnd));
+        Assert.Empty(new GameBoard(board).FindLegalPlacements(SampleTiles.RoadEnd));
     }
 }

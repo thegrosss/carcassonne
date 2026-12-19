@@ -2,10 +2,8 @@ using System.IO;
 using System.Windows.Input;
 using System.Windows.Media;
 using Carcassonne.Application.Game;
-using Carcassonne.Core.Board;
 using Carcassonne.Core.Game;
 using ReactiveUI;
-using ReactiveUI.Primitives;
 using ReactiveUI.Primitives.Signals;
 
 namespace Carcassonne.Desktop.ViewModels;
@@ -16,14 +14,9 @@ public class GameScreenViewModel : ScreenViewModel
     private readonly IReadOnlyList<GameRosterEntry> _players;
     private readonly GameSession _session;
     private readonly bool _searchInBackground;
-    private TurnPanelViewModel _panel;
-    private FieldViewModel _field;
-    private ICommand _placeMeeple;
-    private ICommand _skipMeeple;
-    private ICommand _endTurn;
-    private ICommand _discardTile;
     private string? _message;
     private string? _saveStatus;
+    private bool _canGoBack = true;
 
     public GameScreenViewModel(IReadOnlyList<GameRosterEntry> players, GameSession session, Action back,
         GameSaveFile? saveFile = null, BoardSelection? selection = null, bool searchInBackground = true)
@@ -34,15 +27,18 @@ public class GameScreenViewModel : ScreenViewModel
         _searchInBackground = searchInBackground;
         PlayerColors = players.ToDictionary(entry => entry.Name, entry => entry.Color.Brush);
         var snapshot = session.Snapshot();
-        _field = PrepareField(snapshot, selection);
-        _panel = new TurnPanelViewModel(players, snapshot, _field);
-        var save = saveFile is null
-            ? ReactiveCommand.Create(() => { }, Signal.Return(false))
-            : ReactiveCommand.CreateFromTask(() => SaveGameAsync(saveFile));
-        Save = save;
-        Back = ReactiveCommand.Create(back, save.IsExecuting.Select(saving => !saving));
+        Field = PrepareField(snapshot, selection);
+        Panel = new TurnPanelViewModel(players, snapshot, Field);
+        Field.Redraw += OnSelectionChanged;
+        Save = ReactiveCommand.CreateFromTask(
+            () => saveFile is null ? Task.CompletedTask : SaveGameAsync(saveFile),
+            Signal.Return(saveFile is not null));
+        Back = ReactiveCommand.Create(back, this.WhenAnyValue(screen => screen.CanGoBack));
 
-        (_placeMeeple, _skipMeeple, _endTurn, _discardTile) = BuildCommands();
+        PlaceMeeple = ReactiveCommand.Create(PlaceSelectedMeeple, this.WhenAnyValue(screen => screen.CanPlaceMeeple));
+        SkipMeeple = ReactiveCommand.Create(() => Apply(_session.SkipMeeple()), this.WhenAnyValue(screen => screen.CanSkipMeeple));
+        EndTurn = ReactiveCommand.Create(() => Apply(_session.PassTurn()), this.WhenAnyValue(screen => screen.CanEndTurn));
+        DiscardTile = ReactiveCommand.Create(() => Apply(_session.DiscardTile()), this.WhenAnyValue(screen => screen.CanDiscardTile));
         PlacementSearch = CompletePlacementSearchAsync(snapshot, selection);
     }
 
@@ -51,17 +47,8 @@ public class GameScreenViewModel : ScreenViewModel
     // Цвета игроков по их именам: по ним поле рисует фигурки.
     public IReadOnlyDictionary<string, Brush> PlayerColors { get; }
 
-    public TurnPanelViewModel Panel
-    {
-        get => _panel;
-        private set => this.RaiseAndSetIfChanged(ref _panel, value);
-    }
-
-    public FieldViewModel Field
-    {
-        get => _field;
-        private set => this.RaiseAndSetIfChanged(ref _field, value);
-    }
+    public TurnPanelViewModel Panel { get; private set; }
+    public FieldViewModel Field { get; private set; }
 
     // Причина отказа движка; null, когда всё прошло.
     public string? Message
@@ -75,12 +62,15 @@ public class GameScreenViewModel : ScreenViewModel
     }
 
     public bool HasMessage => _message is not null;
-
     public ICommand Back { get; }
-
     public ICommand Save { get; }
-
     public Task PlacementSearch { get; private set; }
+
+    public bool CanGoBack
+    {
+        get => _canGoBack;
+        private set => this.RaiseAndSetIfChanged(ref _canGoBack, value);
+    }
 
     public string? SaveStatus
     {
@@ -88,29 +78,15 @@ public class GameScreenViewModel : ScreenViewModel
         private set => this.RaiseAndSetIfChanged(ref _saveStatus, value);
     }
 
-    public ICommand PlaceMeeple
-    {
-        get => _placeMeeple;
-        private set => this.RaiseAndSetIfChanged(ref _placeMeeple, value);
-    }
+    public ICommand PlaceMeeple { get; }
+    public ICommand SkipMeeple { get; }
+    public ICommand EndTurn { get; }
+    public ICommand DiscardTile { get; }
 
-    public ICommand SkipMeeple
-    {
-        get => _skipMeeple;
-        private set => this.RaiseAndSetIfChanged(ref _skipMeeple, value);
-    }
-
-    public ICommand EndTurn
-    {
-        get => _endTurn;
-        private set => this.RaiseAndSetIfChanged(ref _endTurn, value);
-    }
-
-    public ICommand DiscardTile
-    {
-        get => _discardTile;
-        private set => this.RaiseAndSetIfChanged(ref _discardTile, value);
-    }
+    public bool CanPlaceMeeple => Field.HasSelectedSegment;
+    public bool CanSkipMeeple => Panel.CanSkipMeeple;
+    public bool CanEndTurn => Panel.CanEndTurn;
+    public bool CanDiscardTile => Panel.CanDiscardTile;
 
     // Применяет результат действия: обновляет партию или показывает причину отказа.
     private void Apply(GameActionResult result)
@@ -128,13 +104,9 @@ public class GameScreenViewModel : ScreenViewModel
         PlacementSearch = CompletePlacementSearchAsync(snapshot);
     }
 
-    private FieldViewModel PrepareField(GameSnapshot snapshot, BoardSelection? selection = null)
-    {
-        if (_searchInBackground && snapshot.CurrentTile is not null)
-            return new FieldViewModel(snapshot, PlaceTile, selection, placements: null);
-
-        return new FieldViewModel(snapshot, PlaceTile, selection);
-    }
+    private FieldViewModel PrepareField(GameSnapshot snapshot, BoardSelection? selection = null) =>
+        new(snapshot, placement => Apply(_session.PlaceTile(placement)), selection,
+            _searchInBackground && snapshot.CurrentTile is not null ? null : snapshot.FindLegalPlacements());
 
     private async Task CompletePlacementSearchAsync(GameSnapshot snapshot, BoardSelection? selection = null)
     {
@@ -144,27 +116,29 @@ public class GameScreenViewModel : ScreenViewModel
 
         var placements = await _session.FindLegalPlacementsAsync();
         if (ReferenceEquals(Field, pendingField))
-            ShowTurn(snapshot, new FieldViewModel(snapshot, PlaceTile, selection, placements));
+            ShowTurn(snapshot, new FieldViewModel(snapshot, placement => Apply(_session.PlaceTile(placement)), selection, placements));
     }
 
     private void ShowTurn(GameSnapshot snapshot, FieldViewModel field)
     {
+        Field.Redraw -= OnSelectionChanged;
         Panel = new TurnPanelViewModel(_players, snapshot, field);
         Field = field;
-        (PlaceMeeple, SkipMeeple, EndTurn, DiscardTile) = BuildCommands();
-        Refreshed?.Invoke();
+        Field.Redraw += OnSelectionChanged;
+
+        this.RaisePropertyChanged(nameof(Panel));
+        this.RaisePropertyChanged(nameof(Field));
+        this.RaisePropertyChanged(nameof(CanSkipMeeple));
+        this.RaisePropertyChanged(nameof(CanEndTurn));
+        this.RaisePropertyChanged(nameof(CanDiscardTile));
+        OnSelectionChanged();
     }
 
-    private (ICommand Place, ICommand Skip, ICommand End, ICommand Discard) BuildCommands() => (
-        ReactiveCommand.Create(PlaceSelectedMeeple, this.WhenAnyValue(
-            screen => screen.Panel.CanPlaceMeeple,
-            screen => screen.Field.HasSelectedSegment,
-            (canPlace, chosen) => canPlace && chosen)),
-        ReactiveCommand.Create(SkipMeepleStep, this.WhenAnyValue(screen => screen.Panel.CanSkipMeeple)),
-        ReactiveCommand.Create(EndTurnStep, this.WhenAnyValue(screen => screen.Panel.CanEndTurn)),
-        ReactiveCommand.Create(DiscardTileStep, this.WhenAnyValue(screen => screen.Panel.CanDiscardTile)));
-
-    private void PlaceTile(TilePlacement placement) => Apply(_session.PlaceTile(placement));
+    private void OnSelectionChanged()
+    {
+        this.RaisePropertyChanged(nameof(CanPlaceMeeple));
+        Refreshed?.Invoke();
+    }
 
     private void PlaceSelectedMeeple()
     {
@@ -172,25 +146,24 @@ public class GameScreenViewModel : ScreenViewModel
             Apply(_session.PlaceMeeple(segment));
     }
 
-    private void SkipMeepleStep() => Apply(_session.SkipMeeple());
-
-    private void EndTurnStep() => Apply(_session.PassTurn());
-
-    private void DiscardTileStep() => Apply(_session.DiscardTile());
-
     private async Task SaveGameAsync(GameSaveFile saveFile)
     {
+        CanGoBack = false;
         try
         {
             SaveStatus = "Сохраняем…";
             await PlacementSearch;
             var selection = new BoardSelection(Field.Rotation, Field.Selected?.Position, Field.SelectedSegment);
-            await saveFile.SaveAsync(_session.State, _players.Select(player => player.Color.Key).ToArray(), selection);
+            await saveFile.SaveAsync(_session.State, [.. _players.Select(player => player.Color.Key)], selection);
             SaveStatus = "Партия сохранена";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             SaveStatus = "Не удалось сохранить партию";
+        }
+        finally
+        {
+            CanGoBack = true;
         }
     }
 }

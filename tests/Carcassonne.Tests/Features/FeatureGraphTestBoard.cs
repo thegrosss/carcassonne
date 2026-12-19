@@ -1,31 +1,36 @@
 using Carcassonne.Core.Board;
+using Carcassonne.Core.Features;
+using Carcassonne.Core.Players;
+using Carcassonne.Core.Meeples;
 using Carcassonne.Core.Tiles;
+using Carcassonne.Core.Scoring;
+using Xunit;
 
 namespace Carcassonne.Tests.Features;
 
 // Вспомогательные данные для тестов связности участков.
 internal static class FeatureGraphTestBoard
 {
-    public static Dictionary<BoardPosition, TileDefinition> Create(
-        params (BoardPosition Position, TileDefinition Tile)[] tiles)
+    internal static FeatureScoreResult AssertScore<T>(FeatureScoreResult result) where T : FeatureGroup
     {
-        var board = new Dictionary<BoardPosition, TileDefinition>(tiles.Length);
-        foreach (var (position, tile) in tiles)
-            board.Add(position, tile);
-
-        return board;
+        Assert.IsType<T>(result.Feature);
+        return result;
     }
 
-    public static TileDefinition Rotated(TileDefinition tile, int quarterTurns)
-    {
-        TileDefinition rotated = tile;
-        int turns = ((quarterTurns % 4) + 4) % 4;
+    internal static readonly Player First = new("first");
+    internal static readonly Player Second = new("second");
+    internal static FeatureSegmentRef Road(BoardPosition position, string featureId = "road") => new(position, featureId);
+    internal static FeatureSegmentRef City(BoardPosition position, string featureId = "city") => new(position, featureId);
+    internal static MeeplePlacement Meeple(Player player, FeatureSegmentRef segment) => new(player.Id, segment);
 
-        for (int i = 0; i < turns; i++)
-            rotated = rotated.RotateClockwise();
+    internal static GameBoard Graph(params (BoardPosition Position, TileDefinition Tile)[] tiles) =>
+        new GameBoard(Create(tiles));
 
-        return rotated;
-    }
+    public static Dictionary<BoardPosition, TileDefinition> Create(params (BoardPosition Position, TileDefinition Tile)[] tiles) =>
+        tiles.ToDictionary(entry => entry.Position, entry => entry.Tile);
+
+    public static TileDefinition Rotated(TileDefinition tile, int quarterTurns) =>
+        tile.Rotate((quarterTurns % 4) * 90);
 
     // Синтетическая плитка с двумя дорожными тупиками: схема их не соединяет,
     // поэтому участки должны остаться разными объектами.

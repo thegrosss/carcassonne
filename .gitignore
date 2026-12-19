@@ -6,5 +6,8 @@
 .vs/
 *.user
 *.suo
-Backup/
 .vscode/
+
+# Visual Studio migration files
+Backup/
+UpgradeLog*.htm
