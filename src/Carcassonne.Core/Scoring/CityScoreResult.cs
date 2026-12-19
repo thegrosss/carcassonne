@@ -3,11 +3,6 @@ using Carcassonne.Core.Meeples;
 
 namespace Carcassonne.Core.Scoring;
 
-/// <summary>
-/// Результат подсчёта очков за город: получатели очков, число гербов и фигурки, которые
-/// возвращаются в запасы. Если город не завершён, очки не начисляются, а фигурки остаются
-/// на поле.
-/// </summary>
 public sealed class CityScoreResult : FeatureScoreResult
 {
     internal CityScoreResult(

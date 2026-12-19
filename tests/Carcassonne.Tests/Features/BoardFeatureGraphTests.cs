@@ -1,6 +1,7 @@
 using Carcassonne.Core.Board;
 using Carcassonne.Core.Features;
 using Carcassonne.Core.Tiles;
+using static Carcassonne.Tests.Features.FeatureGraphTestBoard;
 using Xunit;
 
 namespace Carcassonne.Tests.Features;
@@ -12,9 +13,9 @@ public class BoardFeatureGraphTests
     [Fact]
     public void FieldsOnTheSameSideOfTheRoadStayConnectedAcrossTiles()
     {
-        BoardFeatureGraph graph = BoardFeatureGraph.Build(FeatureGraphTestBoard.Create(
+        BoardFeatureGraph graph = Graph(
             (new(0, 0), SampleTiles.StraightRoad),
-            (new(0, -1), SampleTiles.StraightRoad)));
+            (new(0, -1), SampleTiles.StraightRoad));
 
         FeatureGroup west = graph.GetGroup(new(new(0, 0), "west-field"));
         FeatureGroup east = graph.GetGroup(new(new(0, 0), "east-field"));
@@ -39,8 +40,8 @@ public class BoardFeatureGraphTests
     [Fact]
     public void TwoFieldsOnOneTileAreNotMerged()
     {
-        BoardFeatureGraph graph = BoardFeatureGraph.Build(FeatureGraphTestBoard.Create(
-            (new(0, 0), SampleTiles.StraightRoad)));
+        BoardFeatureGraph graph = Graph(
+            (new(0, 0), SampleTiles.StraightRoad));
 
         FeatureGroup west = graph.GetGroup(new(new(0, 0), "west-field"));
         FeatureGroup east = graph.GetGroup(new(new(0, 0), "east-field"));
@@ -54,9 +55,9 @@ public class BoardFeatureGraphTests
     [Fact]
     public void CitySegmentsConnectAcrossTilesByMatchingExits()
     {
-        BoardFeatureGraph graph = BoardFeatureGraph.Build(FeatureGraphTestBoard.Create(
+        BoardFeatureGraph graph = Graph(
             (new(0, 0), SampleTiles.SplitCities),
-            (new(0, -1), SampleTiles.SplitCities)));
+            (new(0, -1), SampleTiles.SplitCities));
 
         FeatureGroup northCity = graph.GetGroup(new(new(0, 0), "north-city"));
 
@@ -72,8 +73,8 @@ public class BoardFeatureGraphTests
     [Fact]
     public void GetAllGroupsPartitionsEverySegmentOfTheBoard()
     {
-        BoardFeatureGraph graph = BoardFeatureGraph.Build(FeatureGraphTestBoard.Create(
-            (new(0, 0), SampleTiles.Crossroads)));
+        BoardFeatureGraph graph = Graph(
+            (new(0, 0), SampleTiles.Crossroads));
 
         IReadOnlyList<FeatureGroup> groups = graph.GetAllGroups();
 
@@ -88,8 +89,8 @@ public class BoardFeatureGraphTests
     [Fact]
     public void GetGroupsAtReturnsEveryObjectOfATile()
     {
-        BoardFeatureGraph graph = BoardFeatureGraph.Build(FeatureGraphTestBoard.Create(
-            (new(0, 0), SampleTiles.Crossroads)));
+        BoardFeatureGraph graph = Graph(
+            (new(0, 0), SampleTiles.Crossroads));
 
         IReadOnlyList<FeatureGroup> groups = graph.GetGroupsAt(new BoardPosition(0, 0));
 
@@ -107,10 +108,10 @@ public class BoardFeatureGraphTests
     [Fact]
     public void GetAllGroupsIncludesGroupsFoundEarlierByGetGroup()
     {
-        BoardFeatureGraph graph = BoardFeatureGraph.Build(FeatureGraphTestBoard.Create(
+        BoardFeatureGraph graph = Graph(
             (new(0, 0), SampleTiles.StraightRoad),
             (new(0, 1), SampleTiles.StraightRoad),
-            (new(5, 0), SampleTiles.StraightRoad)));
+            (new(5, 0), SampleTiles.StraightRoad));
 
         FeatureGroup knownRoad = graph.GetGroup(new(new(0, 0), "road"));
 
@@ -125,7 +126,7 @@ public class BoardFeatureGraphTests
     [Fact]
     public void EmptyBoardHasNoGroups()
     {
-        BoardFeatureGraph graph = BoardFeatureGraph.Build(FeatureGraphTestBoard.Create());
+        BoardFeatureGraph graph = Graph();
 
         Assert.Equal(0, graph.SegmentCount);
         Assert.Empty(graph.GetAllGroups());
@@ -135,9 +136,9 @@ public class BoardFeatureGraphTests
     [Fact]
     public void OpenExitsPointAtTheSegmentTheyBelongTo()
     {
-        BoardFeatureGraph graph = BoardFeatureGraph.Build(FeatureGraphTestBoard.Create(
+        BoardFeatureGraph graph = Graph(
             (new(0, -1), SampleTiles.RoadEnd),
-            (new(0, 0), SampleTiles.StraightRoad)));
+            (new(0, 0), SampleTiles.StraightRoad));
 
         FeatureGroup road = graph.GetGroup(new(new(0, 0), "road"));
 

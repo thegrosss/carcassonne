@@ -4,29 +4,20 @@ using Carcassonne.Core.Game;
 using Carcassonne.Core.Meeples;
 using Carcassonne.Core.Players;
 using Carcassonne.Core.Tiles;
+using static Carcassonne.Tests.Game.TestTurns;
 using Xunit;
 
 namespace Carcassonne.Tests.Game;
 
-// Подблок 3.4: снимок партии — неизменяемая копия состояния, по которой ищутся ходы в фоне.
 public class GameSnapshotTests
 {
-    private static readonly BoardPosition South = new(0, 1);
-    private static readonly BoardPosition West = new(-1, 0);
-    private static readonly BoardPosition East = new(1, 0);
-
-    private const int RoadToEast = 270;
-    private const int RoadToWest = 90;
-
-    private static GameState Game(params TileDefinition[] drawPile) =>
-        GameState.Start(new GameSetup([new Player("red"), new Player("blue")], drawPile));
+    private readonly GameState state = StartGame(SampleTiles.RoadEnd, SampleTiles.Monastery);
 
     [Fact]
-    public void SnapshotCopiesTheCurrentState()
+    public void SnapshotKeepsTheStateFromBeforeTheTurn()
     {
-        GameState state = Game(SampleTiles.RoadEnd, SampleTiles.Monastery);
-
         GameSnapshot snapshot = state.CaptureSnapshot();
+        Play(state, South, 0, "road");
 
         Assert.Single(snapshot.Board);
         Assert.Same(SampleTiles.StartingTile, snapshot.Board[snapshot.StartPosition]);
@@ -43,29 +34,9 @@ public class GameSnapshotTests
     }
 
     [Fact]
-    public void SnapshotIsIndependentOfLaterStateChanges()
-    {
-        GameState state = Game(SampleTiles.RoadEnd, SampleTiles.Monastery);
-        GameSnapshot snapshot = state.CaptureSnapshot();
-
-        Assert.True(state.PlaceTile(new TilePlacement(South, 0)).IsAllowed);
-        Assert.True(state.PlaceMeeple(new FeatureSegmentRef(South, "road")).IsAllowed);
-        state.PassTurn();
-
-        // Снимок остался прежним: старый этап, игрок, колода, поле и фигурки.
-        Assert.Equal(TurnPhase.PlaceTile, snapshot.Phase);
-        Assert.Equal("red", snapshot.CurrentPlayer.Id);
-        Assert.Same(SampleTiles.RoadEnd, snapshot.CurrentTile);
-        Assert.Equal(2, snapshot.DrawPile.Count);
-        Assert.Single(snapshot.Board);
-        Assert.Null(snapshot.PlacedTilePosition);
-        Assert.Empty(snapshot.Meeples);
-    }
-
-    [Fact]
     public void SnapshotKeepsMeeplesAtTheMomentOfCapture()
     {
-        GameState state = Game(SampleTiles.Monastery, SampleTiles.Monastery);
+        GameState state = StartGame(SampleTiles.Monastery, SampleTiles.Monastery);
         Assert.True(state.PlaceTile(new TilePlacement(South, 0)).IsAllowed);
         Assert.True(state.PlaceMeeple(new FeatureSegmentRef(South, "monastery")).IsAllowed);
 
@@ -83,7 +54,6 @@ public class GameSnapshotTests
     [Fact]
     public void SnapshotFindsTheSamePlacementsAsTheReadyRules()
     {
-        GameState state = Game(SampleTiles.RoadEnd, SampleTiles.Monastery);
         GameSnapshot snapshot = state.CaptureSnapshot();
 
         IReadOnlyList<TilePlacement> fromSnapshot = snapshot.FindLegalPlacements();
@@ -98,7 +68,7 @@ public class GameSnapshotTests
     [Fact]
     public void SnapshotValidationAcceptsMatchingRotations()
     {
-        GameSnapshot snapshot = Game(SampleTiles.RoadEnd, SampleTiles.Monastery).CaptureSnapshot();
+        GameSnapshot snapshot = state.CaptureSnapshot();
 
         Assert.True(snapshot.ValidatePlacement(new TilePlacement(South, 0)).IsAllowed);
         Assert.True(snapshot.ValidatePlacement(new TilePlacement(West, RoadToEast)).IsAllowed);
@@ -115,7 +85,7 @@ public class GameSnapshotTests
         int rotationDegrees,
         TilePlacementError expected)
     {
-        GameSnapshot snapshot = Game(SampleTiles.RoadEnd, SampleTiles.Monastery).CaptureSnapshot();
+        GameSnapshot snapshot = state.CaptureSnapshot();
 
         TilePlacementResult result = snapshot.ValidatePlacement(new TilePlacement(new BoardPosition(x, y), rotationDegrees));
 
@@ -126,7 +96,7 @@ public class GameSnapshotTests
     [Fact]
     public void SnapshotValidationRejectsANonRightAngleRotation()
     {
-        GameSnapshot snapshot = Game(SampleTiles.RoadEnd, SampleTiles.Monastery).CaptureSnapshot();
+        GameSnapshot snapshot = state.CaptureSnapshot();
 
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             snapshot.ValidatePlacement(new TilePlacement(South, 45)));
@@ -135,7 +105,7 @@ public class GameSnapshotTests
     [Fact]
     public void SnapshotWithoutATileFindsNothingToPlace()
     {
-        GameState state = Game(SampleTiles.Monastery);
+        GameState state = StartGame(SampleTiles.Monastery);
         Assert.True(state.PlaceTile(new TilePlacement(South, 0)).IsAllowed);
 
         GameSnapshot snapshot = state.CaptureSnapshot();
@@ -149,7 +119,7 @@ public class GameSnapshotTests
     [Fact]
     public void SnapshotBuildsTheFeatureGraphOfItsOwnBoard()
     {
-        GameState state = Game(SampleTiles.Monastery, SampleTiles.Monastery);
+        GameState state = StartGame(SampleTiles.Monastery, SampleTiles.Monastery);
         Assert.True(state.PlaceTile(new TilePlacement(South, 0)).IsAllowed);
         GameSnapshot snapshot = state.CaptureSnapshot();
 
@@ -167,7 +137,7 @@ public class GameSnapshotTests
     [Fact]
     public void SnapshotFindsAvailableMeeplePlacementsOnThePlacedTile()
     {
-        GameState state = Game(SampleTiles.Monastery, SampleTiles.Monastery);
+        GameState state = StartGame(SampleTiles.Monastery, SampleTiles.Monastery);
         Assert.True(state.PlaceTile(new TilePlacement(South, 0)).IsAllowed);
 
         IReadOnlyList<FeatureSegmentRef> segments = state.CaptureSnapshot().FindAvailableMeeplePlacements();
@@ -181,12 +151,10 @@ public class GameSnapshotTests
     [Fact]
     public void SnapshotExcludesOccupiedFeaturesFromMeeplePlacements()
     {
-        GameState state = Game(SampleTiles.RoadEnd, SampleTiles.RoadEnd);
+        GameState state = StartGame(SampleTiles.RoadEnd, SampleTiles.RoadEnd);
 
         // Red занимает дорогу на западной плите.
-        Assert.True(state.PlaceTile(new TilePlacement(West, RoadToEast)).IsAllowed);
-        Assert.True(state.PlaceMeeple(new FeatureSegmentRef(West, "road")).IsAllowed);
-        state.PassTurn();
+        Play(state, West, RoadToEast, "road");
 
         // Blue выкладывает восточную плиту: дорога занята, поле свободно.
         Assert.True(state.PlaceTile(new TilePlacement(East, RoadToWest)).IsAllowed);
@@ -198,7 +166,7 @@ public class GameSnapshotTests
     [Fact]
     public void SnapshotWithoutPlacedTileOrOutsideTheMeeplePhaseHasNoMeeplePlacements()
     {
-        GameState state = Game(SampleTiles.Monastery, SampleTiles.Monastery);
+        GameState state = StartGame(SampleTiles.Monastery, SampleTiles.Monastery);
 
         Assert.Empty(state.CaptureSnapshot().FindAvailableMeeplePlacements());
 

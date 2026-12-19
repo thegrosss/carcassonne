@@ -6,18 +6,21 @@ namespace Carcassonne.Desktop.Tests;
 
 public class MainMenuViewModelTests
 {
+    private readonly RecordingNavigator navigator = new();
+    private readonly MainMenuViewModel menu;
+
+    public MainMenuViewModelTests() => menu = new(navigator, () => { });
+
     [Fact]
     public void MenuOffersThreeEnabledCommands()
     {
-        var menu = CreateMenu(out _);
-
         Assert.True(menu.StartNewGame.CanExecute(null));
         Assert.True(menu.ShowRules.CanExecute(null));
         Assert.True(menu.Exit.CanExecute(null));
     }
 
     [Fact]
-    public void MenuKeepsTheGameTitle() => Assert.Equal("Каркассон", CreateMenu(out _).Title);
+    public void MenuKeepsTheGameTitle() => Assert.Equal("Каркассон", menu.Title);
 
     [Fact]
     public void ShellOpensTheMenuFirst() =>
@@ -26,8 +29,6 @@ public class MainMenuViewModelTests
     [Fact]
     public void StartNewGameOpensPlayerSetup()
     {
-        var menu = CreateMenu(out RecordingNavigator navigator);
-
         menu.StartNewGame.Execute(null);
 
         Assert.Equal(new[] { "ShowPlayerSetup" }, navigator.Calls);
@@ -36,8 +37,6 @@ public class MainMenuViewModelTests
     [Fact]
     public void ShowRulesOpensTheRulesScreen()
     {
-        var menu = CreateMenu(out RecordingNavigator navigator);
-
         menu.ShowRules.Execute(null);
 
         Assert.Equal(new[] { "ShowRules" }, navigator.Calls);
@@ -136,11 +135,5 @@ public class MainMenuViewModelTests
         shell.ShowMainMenu();
 
         Assert.IsType<MainMenuViewModel>(shell.CurrentScreen);
-    }
-
-    private static MainMenuViewModel CreateMenu(out RecordingNavigator navigator)
-    {
-        navigator = new RecordingNavigator();
-        return new MainMenuViewModel(navigator, () => { });
     }
 }

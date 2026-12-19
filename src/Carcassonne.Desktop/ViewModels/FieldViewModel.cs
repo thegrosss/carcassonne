@@ -12,11 +12,8 @@ namespace Carcassonne.Desktop.ViewModels;
 // Поле партии: плитки на столе, поворот плитки хода, клетки под неё и участки под фигурку.
 public class FieldViewModel : ReactiveObject
 {
-    private static readonly int[] Rotations = [0, 90, 180, 270];
-
     private readonly GameSnapshot _snapshot;
     private readonly Action<TilePlacement> _placeTile;
-    private readonly int _layouts;
     private BoardPosition? _selectedCell;
     private FeatureSegmentRef? _selectedSegment;
     private int _rotation;
@@ -34,9 +31,10 @@ public class FieldViewModel : ReactiveObject
         IsSearchingPlacements = placements is null;
         Placements = placements ?? [];
         AvailableSegments = snapshot.FindAvailableMeeplePlacements();
-        _layouts = CountLayouts();
+        CanRotate = !IsSearchingPlacements && Tile is { } tile &&
+            LayoutSignature(tile) != LayoutSignature(tile.RotateClockwise());
 
-        _rotation = FittingRotation();
+        _rotation = Placements.Count == 0 ? 0 : Placements.Min(p => p.RotationDegrees);
         if (selection is not null)
         {
             if (CanRotate && selection.Rotation is 0 or 90 or 180 or 270)
@@ -54,43 +52,31 @@ public class FieldViewModel : ReactiveObject
     public event Action? Redraw;
 
     public IReadOnlyDictionary<BoardPosition, TileDefinition> Tiles => _snapshot.Board;
-
     public TileDefinition? Tile => _snapshot.CurrentTile;
 
     // В руке это повёрнутая плитка хода, после размещения — уже выложенная.
     public TileDefinition? RotatedTile => _snapshot.CurrentTile is { } tile
         ? TileRotation.Rotate(tile, _rotation)
-        : PlacedTile;
+        : _snapshot.PlacedTile;
 
     public int Rotation => _rotation;
-
     public IReadOnlyList<TilePlacement> Placements { get; }
-
     public bool IsSearchingPlacements { get; }
-
     public bool CanDiscardTile => Tile is not null && !IsSearchingPlacements && Placements.Count == 0;
-
     public IReadOnlyList<BoardPosition> Cells =>
         [.. Placements.Where(placement => placement.RotationDegrees == _rotation).Select(placement => placement.Position)];
 
     // Участки выложенной плитки, на которые текущий игрок вправе поставить фигурку.
     public IReadOnlyList<FeatureSegmentRef> AvailableSegments { get; }
-
     public IReadOnlyList<MeeplePlacement> Meeples => _snapshot.Meeples;
-
     public BoardPosition? PlacedCell => _snapshot.PlacedTilePosition;
-
     public TilePlacement? Selected =>
         _selectedCell is BoardPosition cell ? new TilePlacement(cell, _rotation) : null;
 
     public bool HasSelection => _selectedCell is not null;
-
     public FeatureSegmentRef? SelectedSegment => _selectedSegment;
-
     public bool HasSelectedSegment => _selectedSegment is not null;
-
-    public bool CanRotate => !IsSearchingPlacements && _layouts > 1;
-
+    public bool CanRotate { get; }
     public string PlacementText => Selected switch
     {
         null when IsSearchingPlacements => string.Empty,
@@ -107,31 +93,16 @@ public class FieldViewModel : ReactiveObject
     };
 
     public ICommand PlaceTile { get; }
-
     public ICommand RotateTile { get; }
 
     public void Select(BoardPosition cell)
     {
-        bool hadSegment = _selectedSegment is not null;
+        BoardPosition? next = Cells.Contains(cell) ? cell : null;
+        if (next is null && _selectedCell is null && _selectedSegment is null)
+            return;
+
         _selectedSegment = null;
-
-        if (!Cells.Contains(cell))
-        {
-            if (_selectedCell is null)
-            {
-                if (hadSegment)
-                    NotifySelection();
-
-                return;
-            }
-
-            _selectedCell = null;
-        }
-        else
-        {
-            _selectedCell = cell;
-        }
-
+        _selectedCell = next;
         NotifySelection();
     }
 
@@ -158,26 +129,6 @@ public class FieldViewModel : ReactiveObject
         NotifySelection();
     }
 
-    // Поворот, в котором плитку есть куда положить; 0, если такого нет.
-    private int FittingRotation()
-    {
-        int[] fitting = [.. Placements.Select(placement => placement.RotationDegrees).Distinct().Order()];
-        return fitting.Contains(0) ? 0 : fitting.FirstOrDefault();
-    }
-
-    // Сколько разных рисунков дают четыре поворота плитки.
-    private int CountLayouts()
-    {
-        if (_snapshot.CurrentTile is not { } tile)
-            return 0;
-
-        var layouts = new HashSet<string>(StringComparer.Ordinal);
-        foreach (int angle in Rotations)
-            layouts.Add(LayoutSignature(TileRotation.Rotate(tile, angle)));
-
-        return layouts.Count;
-    }
-
     // Подпись рисунка для сравнения двух поворотов.
     private static string LayoutSignature(TileDefinition tile)
     {
@@ -192,7 +143,7 @@ public class FieldViewModel : ReactiveObject
 
     // Участок называется так же, как его видит игрок на плите.
     private string SegmentName(FeatureSegmentRef segment) =>
-        PlacedTile?.Features.FirstOrDefault(feature => feature.Id == segment.FeatureId)?.Type switch
+        _snapshot.PlacedTile?.Features.FirstOrDefault(feature => feature.Id == segment.FeatureId)?.Type switch
         {
             TileFeatureType.Road => "дорога",
             TileFeatureType.City => "город",
@@ -200,11 +151,6 @@ public class FieldViewModel : ReactiveObject
             TileFeatureType.Monastery => "монастырь",
             _ => "участок"
         };
-
-    private TileDefinition? PlacedTile =>
-        _snapshot.PlacedTilePosition is { } cell && _snapshot.Board.TryGetValue(cell, out TileDefinition? tile)
-            ? tile
-            : null;
 
     private void PlaceSelected()
     {
@@ -218,7 +164,6 @@ public class FieldViewModel : ReactiveObject
         this.RaisePropertyChanged(nameof(HasSelection));
         this.RaisePropertyChanged(nameof(SelectedSegment));
         this.RaisePropertyChanged(nameof(HasSelectedSegment));
-        this.RaisePropertyChanged(nameof(CanRotate));
         this.RaisePropertyChanged(nameof(RotatedTile));
         this.RaisePropertyChanged(nameof(Cells));
         this.RaisePropertyChanged(nameof(PlacementText));

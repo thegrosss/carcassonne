@@ -33,17 +33,15 @@ public static class BoardGeometry
     // X растёт вправо, Y — вниз.
     public static bool TryGetNeighbor(BoardPosition position, TileSide side, out BoardPosition neighbor)
     {
-        long x = (long)position.X + OffsetX(side);
-        long y = (long)position.Y + OffsetY(side);
-
-        if (x is < int.MinValue or > int.MaxValue || y is < int.MinValue or > int.MaxValue)
+        var (dx, dy) = side switch
         {
-            neighbor = default;
-            return false;
-        }
-
-        neighbor = new BoardPosition((int)x, (int)y);
-        return true;
+            TileSide.North => (0, -1),
+            TileSide.East => (1, 0),
+            TileSide.South => (0, 1),
+            TileSide.West => (-1, 0),
+            _ => throw new ArgumentOutOfRangeException(nameof(side))
+        };
+        return TryOffset(position, dx, dy, out neighbor);
     }
 
     // Восемь клеток вокруг позиции: четыре по сторонам и четыре по диагонали.
@@ -79,20 +77,4 @@ public static class BoardGeometry
         neighbor = new BoardPosition((int)x, (int)y);
         return true;
     }
-
-    private static int OffsetX(TileSide side) => side switch
-    {
-        TileSide.North or TileSide.South => 0,
-        TileSide.East => 1,
-        TileSide.West => -1,
-        _ => throw new ArgumentOutOfRangeException(nameof(side))
-    };
-
-    private static int OffsetY(TileSide side) => side switch
-    {
-        TileSide.East or TileSide.West => 0,
-        TileSide.South => 1,
-        TileSide.North => -1,
-        _ => throw new ArgumentOutOfRangeException(nameof(side))
-    };
 }

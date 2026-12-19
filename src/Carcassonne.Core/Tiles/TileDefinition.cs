@@ -60,22 +60,8 @@ public sealed class TileDefinition
 
     public TileDefinition RotateClockwise()
     {
-        var rotatedFeatures = new TileFeature[Features.Count];
-
-        for (int i = 0; i < Features.Count; i++)
-        {
-            TileFeature feature = Features[i];
-            var rotatedExits = new FeatureExit[feature.Exits.Count];
-
-            for (int j = 0; j < feature.Exits.Count; j++)
-            {
-                FeatureExit exit = feature.Exits[j];
-                // Slot отсчитывается по часовой стрелке вдоль стороны и при повороте сохраняется.
-                rotatedExits[j] = new FeatureExit(RotateSideClockwise(exit.Side), exit.Slot);
-            }
-
-            rotatedFeatures[i] = feature.WithExits(rotatedExits);
-        }
+        var rotatedFeatures = Features.Select(feature => feature.WithExits(
+            feature.Exits.Select(exit => exit with { Side = RotateSideClockwise(exit.Side) }).ToArray()));
 
         return new TileDefinition(
             Id,
@@ -83,7 +69,7 @@ public sealed class TileDefinition
             east: GetSide(TileSide.North),
             south: GetSide(TileSide.East),
             west: GetSide(TileSide.South),
-            features: rotatedFeatures);
+            features: rotatedFeatures.ToArray());
     }
 
     private static TileSide RotateSideClockwise(TileSide side) => side switch

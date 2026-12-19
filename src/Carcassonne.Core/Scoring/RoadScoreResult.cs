@@ -3,11 +3,6 @@ using Carcassonne.Core.Meeples;
 
 namespace Carcassonne.Core.Scoring;
 
-/// <summary>
-/// Результат подсчёта очков за дорогу: кто получает очки, сколько очков и какие фигурки
-/// возвращаются в запасы. Если дорога не завершена, очки не начисляются, а фигурки остаются
-/// на поле.
-/// </summary>
 public sealed class RoadScoreResult : FeatureScoreResult
 {
     internal RoadScoreResult(

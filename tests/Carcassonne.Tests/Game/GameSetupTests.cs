@@ -19,28 +19,13 @@ public class GameSetupTests
     private static Player[] Players(params string[] ids) => [.. ids.Select(id => new Player(id))];
 
     [Fact]
-    public void SetupKeepsPlayersInTurnOrder()
+    public void SetupKeepsTurnOrderSuppliesAndStartingPosition()
     {
-        GameSetup setup = new(Players("red", "blue", "green"), DrawPile);
-
-        Assert.Equal(new[] { "red", "blue", "green" }, setup.Players.Select(player => player.Id));
-    }
-
-    [Fact]
-    public void SetupKeepsTheMeepleSupplyOfEveryPlayer()
-    {
-        GameSetup setup = new([new Player("red", 5), new Player("blue")], DrawPile);
-
-        Assert.Equal(
-            new[] { 5, Player.StandardMeepleSupply },
-            setup.Players.Select(player => player.MeepleSupply));
-    }
-
-    [Fact]
-    public void SetupUsesTheStartingTileInTheCentreByDefault()
-    {
-        GameSetup setup = new(Players("red", "blue"), DrawPile);
-
+        Player[] players = [new("red", 5), new("blue"), new("green")];
+        var setup = new GameSetup(players, DrawPile);
+        Assert.Equal(players, setup.Players);
+        Assert.Equal(new[] { 5, Player.StandardMeepleSupply, Player.StandardMeepleSupply }, setup.Players.Select(p => p.MeepleSupply));
+        Assert.Equal(DrawPile, setup.DrawPile);
         Assert.Same(SampleTiles.StartingTile, setup.StartTile);
         Assert.Equal(new BoardPosition(0, 0), setup.StartPosition);
         Assert.Equal(GameSetup.DefaultStartPosition, setup.StartPosition);
@@ -55,14 +40,6 @@ public class GameSetupTests
 
         Assert.Same(SampleTiles.Monastery, setup.StartTile);
         Assert.Equal(position, setup.StartPosition);
-    }
-
-    [Fact]
-    public void SetupKeepsTheGivenDrawOrder()
-    {
-        GameSetup setup = new(Players("red", "blue"), DrawPile);
-
-        Assert.Equal(DrawPile.Select(tile => tile.Id), setup.DrawPile.Select(tile => tile.Id));
     }
 
     [Fact]
@@ -108,26 +85,16 @@ public class GameSetupTests
     }
 
     [Fact]
-    public void SetupRejectsANullPlayerList()
+    public void SetupRejectsMissingPlayers()
     {
         Assert.Throws<ArgumentNullException>(() => new GameSetup(null!, DrawPile));
-    }
-
-    [Fact]
-    public void SetupRejectsANullPlayer()
-    {
         Assert.Throws<ArgumentException>(() => new GameSetup([new Player("red"), null!], DrawPile));
     }
 
     [Fact]
-    public void SetupRejectsANullDrawPile()
+    public void SetupRejectsMissingTiles()
     {
         Assert.Throws<ArgumentNullException>(() => new GameSetup(Players("red", "blue"), null!));
-    }
-
-    [Fact]
-    public void SetupRejectsANullTileInTheDrawPile()
-    {
         Assert.Throws<ArgumentException>(() => new GameSetup(Players("red", "blue"), [SampleTiles.RoadEnd, null!]));
     }
 
@@ -146,28 +113,16 @@ public class GameSetupTests
 
         Assert.Equal(new[] { "red", "blue" }, setup.Players.Select(player => player.Id));
         Assert.All(setup.Players, player => Assert.Equal(GameSetup.DemoMeepleSupply, player.MeepleSupply));
-        Assert.Equal(GameSetup.DemoMeepleSupply, 5);
+        Assert.Equal(5, GameSetup.DemoMeepleSupply);
+        Assert.Equal(DrawPile, setup.DrawPile);
         Assert.Same(SampleTiles.StartingTile, setup.StartTile);
         Assert.Equal(new BoardPosition(0, 0), setup.StartPosition);
     }
 
     [Fact]
-    public void CreateDemoKeepsTheGivenDrawOrder()
-    {
-        GameSetup setup = GameSetup.CreateDemo(["red", "blue"], DrawPile);
-
-        Assert.Equal(DrawPile.Select(tile => tile.Id), setup.DrawPile.Select(tile => tile.Id));
-    }
-
-    [Fact]
-    public void CreateDemoRejectsANullPlayerList()
+    public void DemoRequiresPlayerNames()
     {
         Assert.Throws<ArgumentNullException>(() => GameSetup.CreateDemo(null!, DrawPile));
-    }
-
-    [Fact]
-    public void CreateDemoRejectsAnEmptyPlayerId()
-    {
         Assert.Throws<ArgumentException>(() => GameSetup.CreateDemo(["red", " "], DrawPile));
     }
 }

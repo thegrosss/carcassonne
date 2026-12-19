@@ -3,11 +3,6 @@ using Carcassonne.Core.Scoring;
 
 namespace Carcassonne.Application.Game;
 
-/// <summary>
-/// Результат действия игрока для интерфейса: состояние партии после попытки, причина отказа
-/// и итоги начисления очков, если действие их вызвало.
-/// При отказе состояние остаётся таким же, каким было до действия.
-/// </summary>
 public sealed class GameActionResult
 {
     private GameActionResult(GameState state, string? error, IReadOnlyList<FeatureScoreResult> scoring)
@@ -29,13 +24,8 @@ public sealed class GameActionResult
 
     public bool IsSuccess => Error is null;
 
-    public static GameActionResult Success(GameState state)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-        return new(state, null, []);
-    }
+    public static GameActionResult Success(GameState state) => Success(state, []);
 
-    /// <summary>Успешное действие с итогами подсчёта очков, например завершение хода.</summary>
     public static GameActionResult Success(GameState state, IReadOnlyList<FeatureScoreResult> scoring)
     {
         ArgumentNullException.ThrowIfNull(state);

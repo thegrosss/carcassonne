@@ -6,30 +6,26 @@ using Carcassonne.Core.Meeples;
 using Carcassonne.Core.Players;
 using Carcassonne.Core.Scoring;
 using Carcassonne.Core.Tiles;
+using static Carcassonne.Tests.Game.TestTurns;
 using Xunit;
 
 namespace Carcassonne.Tests.Application;
 
-// Подблок 3.5: интерфейс получает итоги начисления очков вместе с обновлённым состоянием.
 public class GameSessionScoringTests
 {
-    private static readonly BoardPosition South = new(0, 1);
-    private static readonly BoardPosition North = new(0, -1);
-    private static readonly BoardPosition West = new(-1, 0);
-    private static readonly BoardPosition East = new(1, 0);
-
-    private const int RoadToEast = 270;
-    private const int RoadToWest = 90;
-
-    private static GameSession Session(params TileDefinition[] drawPile) =>
-        new(new GameSetup([new Player("red"), new Player("blue")], drawPile));
-
     [Fact]
     public void PassTurnReturnsTheScoringResultsAndUpdatesTheScore()
     {
         GameSession session = Session(SampleTiles.CityEnd, SampleTiles.Monastery);
-        Assert.True(session.PlaceTile(new TilePlacement(North, 180)).IsSuccess);
-        Assert.True(session.PlaceMeeple(new FeatureSegmentRef(North, "city")).IsSuccess);
+        GameActionResult placement = session.PlaceTile(new TilePlacement(North, 180));
+        GameActionResult meeple = session.PlaceMeeple(new FeatureSegmentRef(North, "city"));
+
+        Assert.True(placement.IsSuccess);
+        Assert.True(meeple.IsSuccess);
+        Assert.Empty(placement.Scoring);
+        Assert.Empty(meeple.Scoring);
+        Assert.Equal(0, session.State.GetScore("red"));
+        Assert.Single(session.State.Meeples);
 
         GameActionResult result = session.PassTurn();
 
@@ -42,22 +38,6 @@ public class GameSessionScoringTests
         CityScoreResult scored = Assert.IsType<CityScoreResult>(Assert.Single(result.Scoring));
         Assert.Equal(2, scored.TileCount);
         Assert.Equal(4, Assert.Single(scored.Scorers).Points);
-    }
-
-    [Fact]
-    public void ActionsBeforeTheEndOfTheTurnDoNotAwardPoints()
-    {
-        GameSession session = Session(SampleTiles.CityEnd, SampleTiles.Monastery);
-
-        GameActionResult placement = session.PlaceTile(new TilePlacement(North, 180));
-        GameActionResult meeple = session.PlaceMeeple(new FeatureSegmentRef(North, "city"));
-
-        Assert.True(placement.IsSuccess);
-        Assert.True(meeple.IsSuccess);
-        Assert.Empty(placement.Scoring);
-        Assert.Empty(meeple.Scoring);
-        Assert.Equal(0, session.State.GetScore("red"));
-        Assert.Single(session.State.Meeples);
     }
 
     [Fact]

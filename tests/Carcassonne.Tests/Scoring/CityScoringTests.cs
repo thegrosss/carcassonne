@@ -5,6 +5,7 @@ using Carcassonne.Core.Players;
 using Carcassonne.Core.Scoring;
 using Carcassonne.Core.Tiles;
 using Carcassonne.Tests.Features;
+using static Carcassonne.Tests.Features.FeatureGraphTestBoard;
 using Xunit;
 
 namespace Carcassonne.Tests.Scoring;
@@ -12,38 +13,28 @@ namespace Carcassonne.Tests.Scoring;
 // Задача 4: связность и очки городов.
 public class CityScoringTests
 {
-    private static readonly Player First = new("first");
-    private static readonly Player Second = new("second");
-    private static readonly Player Third = new("third");
-
     // Две независимые части города на одной плите, каждая закрыта своей плиткой.
-    private static BoardFeatureGraph TwoSeparateCitiesOnOneTile() => BoardFeatureGraph.Build(FeatureGraphTestBoard.Create(
-        (new(0, -1), FeatureGraphTestBoard.Rotated(SampleTiles.CityEnd, 2)),
+    private static BoardFeatureGraph TwoSeparateCitiesOnOneTile() => Graph(
+        (new(0, -1), Rotated(SampleTiles.CityEnd, 2)),
         (new(0, 0), SampleTiles.SplitCities),
-        (new(0, 1), SampleTiles.CityEnd)));
+        (new(0, 1), SampleTiles.CityEnd));
 
     // Завершённый город из двух плиток: два «городских конца» поставлены навстречу.
-    private static BoardFeatureGraph TwoTileCity() => BoardFeatureGraph.Build(FeatureGraphTestBoard.Create(
-        (new(0, 0), FeatureGraphTestBoard.Rotated(SampleTiles.CityEnd, 2)),
-        (new(0, 1), SampleTiles.CityEnd)));
+    private static BoardFeatureGraph TwoTileCity() => Graph(
+        (new(0, 0), Rotated(SampleTiles.CityEnd, 2)),
+        (new(0, 1), SampleTiles.CityEnd));
 
     // Город из трёх плиток: две плитки соединены проходящей плиткой.
-    private static BoardFeatureGraph ThreeTileCity() => BoardFeatureGraph.Build(FeatureGraphTestBoard.Create(
-        (new(0, -1), FeatureGraphTestBoard.Rotated(SampleTiles.CityEnd, 2)),
+    private static BoardFeatureGraph ThreeTileCity() => Graph(
+        (new(0, -1), Rotated(SampleTiles.CityEnd, 2)),
         (new(0, 0), SampleTiles.CityAcross),
-        (new(0, 1), SampleTiles.CityEnd)));
-
-    private static FeatureSegmentRef City(BoardPosition position, string featureId = "city") =>
-        new(position, featureId);
-
-    private static MeeplePlacement Meeple(Player player, FeatureSegmentRef segment) =>
-        new(player.Id, segment);
+        (new(0, 1), SampleTiles.CityEnd));
 
     [Fact]
     public void TwoCitySegmentsOnOneTileRemainSeparateObjects()
     {
-        BoardFeatureGraph graph = BoardFeatureGraph.Build(FeatureGraphTestBoard.Create(
-            (new(0, 0), SampleTiles.SplitCities)));
+        BoardFeatureGraph graph = Graph(
+            (new(0, 0), SampleTiles.SplitCities));
 
         Assert.Equal(2, graph.GetGroups(TileFeatureType.City).Count);
 
@@ -57,24 +48,11 @@ public class CityScoringTests
     }
 
     [Fact]
-    public void CityThroughOneTileIsASingleObject()
-    {
-        BoardFeatureGraph graph = BoardFeatureGraph.Build(FeatureGraphTestBoard.Create(
-            (new(0, 0), SampleTiles.CityAcross)));
-
-        FeatureGroup city = graph.GetGroup(City(new(0, 0)));
-
-        // Один участок, но два выхода: город проходит через плитку и пока открыт с обеих сторон.
-        Assert.Equal(1, city.SegmentCount);
-        Assert.Equal(1, city.TileCount);
-        Assert.Equal(2, city.OpenExits.Count);
-    }
-
-    [Fact]
     public void CityPartsConnectAcrossNeighbouringTiles()
     {
         BoardFeatureGraph graph = TwoTileCity();
         FeatureSegmentRef segment = City(new(0, 1));
+        Assert.True(MeeplePlacementValidator.Validate(graph, First, [], segment.Position, segment).IsAllowed);
         MeeplePlacement onCity = Meeple(First, segment);
 
         CityScoreResult result = CityScoring.Score(graph, segment, [onCity]);
@@ -90,9 +68,9 @@ public class CityScoringTests
     public void MergingPreviouslyIndependentCitiesJoinsThemIntoOneObject()
     {
         // До хода: два отдельных города в (0, -1) и (0, 1), средняя клетка пуста.
-        BoardFeatureGraph beforeMerge = BoardFeatureGraph.Build(FeatureGraphTestBoard.Create(
-            (new(0, -1), FeatureGraphTestBoard.Rotated(SampleTiles.CityEnd, 2)),
-            (new(0, 1), SampleTiles.CityEnd)));
+        BoardFeatureGraph beforeMerge = Graph(
+            (new(0, -1), Rotated(SampleTiles.CityEnd, 2)),
+            (new(0, 1), SampleTiles.CityEnd));
 
         Assert.Equal(2, beforeMerge.GetGroups(TileFeatureType.City).Count);
         Assert.False(CityScoring.Score(beforeMerge, City(new(0, -1)), []).IsCompleted);
@@ -114,18 +92,25 @@ public class CityScoringTests
         // Равное большинство: очки получают оба игрока в полном размере.
         Assert.Equal(2, result.Scorers.Count);
         Assert.All(result.Scorers, scorer => Assert.Equal(6, scorer.Points));
-        Assert.Equal(2, result.MeeplesToReturn.Count);
+        Assert.Equal(placements, result.MeeplesToReturn);
+        Assert.Equal(First.MeepleSupply - 1, MeeplePlacementValidator.CountAvailableMeeples(placements, First));
+        var remaining = placements.Except(result.MeeplesToReturn).ToArray();
+        Assert.Empty(remaining);
+        Assert.Equal(First.MeepleSupply, MeeplePlacementValidator.CountAvailableMeeples(remaining, First));
+        Assert.Equal(Second.MeepleSupply, MeeplePlacementValidator.CountAvailableMeeples(remaining, Second));
     }
 
     [Fact]
     public void UnfinishedCityIsNotScored()
     {
-        BoardFeatureGraph graph = BoardFeatureGraph.Build(FeatureGraphTestBoard.Create(
-            (new(0, 0), SampleTiles.CityAcross)));
+        BoardFeatureGraph graph = Graph(
+            (new(0, 0), SampleTiles.CityAcross));
         MeeplePlacement onCity = Meeple(First, City(new(0, 0)));
 
         CityScoreResult result = CityScoring.Score(graph, City(new(0, 0)), [onCity]);
 
+        Assert.Equal(1, result.Feature.SegmentCount);
+        Assert.Equal(1, result.TileCount);
         Assert.False(result.IsCompleted);
         Assert.Empty(result.Scorers);
         Assert.Empty(result.MeeplesToReturn);
@@ -156,165 +141,59 @@ public class CityScoringTests
         MeeplePlacement onSouthCity = Meeple(Second, City(new(0, 1)));
         MeeplePlacement[] placements = [onNorthCity, onSouthCity];
 
-        CityScoreResult north = CityScoring.Score(graph, City(new(0, 0), "north-city"), placements);
-        CityScoreResult south = CityScoring.Score(graph, City(new(0, 0), "south-city"), placements);
-
-        Assert.True(north.IsCompleted);
-        Assert.Equal(2, north.TileCount);
-        Assert.Equal(First.Id, Assert.Single(north.Scorers).PlayerId);
-        Assert.Equal(4, Assert.Single(north.Scorers).Points);
-        Assert.Equal(new[] { onNorthCity }, north.MeeplesToReturn);
-
-        Assert.True(south.IsCompleted);
-        Assert.Equal(2, south.TileCount);
-        Assert.Equal(Second.Id, Assert.Single(south.Scorers).PlayerId);
-        Assert.Equal(4, Assert.Single(south.Scorers).Points);
-        Assert.Equal(new[] { onSouthCity }, south.MeeplesToReturn);
+        foreach (var (id, meeple) in new[] { ("north-city", onNorthCity), ("south-city", onSouthCity) })
+        {
+            var result = CityScoring.Score(graph, City(new(0, 0), id), placements);
+            Assert.True(result.IsCompleted);
+            Assert.Equal(2, result.TileCount);
+            Assert.Equal(new PlayerScore(meeple.PlayerId, 4, 1), Assert.Single(result.Scorers));
+            Assert.Equal(meeple, Assert.Single(result.MeeplesToReturn));
+        }
     }
 
-    [Fact]
-    public void OnlyThePlayerWithTheMostMeeplesScores()
+    [Theory]
+    [InlineData("first", "first", "second", "first", 2)]
+    [InlineData("first", "second", null, "first,second", 1)]
+    [InlineData("first", "second", "third", "first,second,third", 1)]
+    public void MajorityAndTiesAwardFullPoints(string a, string b, string? c, string winners, int majority)
     {
-        BoardFeatureGraph graph = ThreeTileCity();
-        MeeplePlacement[] placements =
-        [
-            Meeple(First, City(new(0, -1))),
-            Meeple(First, City(new(0, 1))),
-            Meeple(Second, City(new(0, 0)))
-        ];
+        var placements = new List<MeeplePlacement> { new(a, City(new(0, -1))), new(b, City(new(0, 1))) };
+        if (c is not null)
+            placements.Add(new(c, City(new(0, 0))));
 
-        CityScoreResult result = CityScoring.Score(graph, City(new(0, 0)), placements);
-
-        PlayerScore scorer = Assert.Single(result.Scorers);
-        Assert.Equal(First.Id, scorer.PlayerId);
-        Assert.Equal(6, scorer.Points);
-        Assert.Equal(2, scorer.Meeples);
-
-        // Возвращаются фигурки всех игроков, включая оставшегося без очков.
-        Assert.Equal(3, result.MeeplesToReturn.Count);
+        var result = CityScoring.Score(ThreeTileCity(), City(new(0, 0)), placements);
+        var expected = winners.Split(',').Select(id => new PlayerScore(id, 6, majority));
+        Assert.Equal(expected, result.Scorers);
+        Assert.Equal(placements, result.MeeplesToReturn);
     }
 
-    [Fact]
-    public void TiedPlayersBothScoreFullPoints()
+    [Theory]
+    [InlineData(true, 2, 10)]
+    [InlineData(false, 1, 8)]
+    public void CityWithPennantsScoresTwoExtraPointsForEachPennant(bool secondPennant, int pennants, int points)
     {
-        BoardFeatureGraph graph = ThreeTileCity();
-        MeeplePlacement[] placements =
-        [
-            Meeple(First, City(new(0, -1))),
-            Meeple(Second, City(new(0, 1)))
-        ];
-
-        CityScoreResult result = CityScoring.Score(graph, City(new(0, 0)), placements);
-
-        Assert.Equal(2, result.Scorers.Count);
-        Assert.All(result.Scorers, scorer => Assert.Equal(6, scorer.Points));
-        Assert.All(result.Scorers, scorer => Assert.Equal(1, scorer.Meeples));
-        Assert.Equal(2, result.MeeplesToReturn.Count);
-    }
-
-    [Fact]
-    public void ThreeTiedPlayersAllScore()
-    {
-        BoardFeatureGraph graph = ThreeTileCity();
-        MeeplePlacement[] placements =
-        [
-            Meeple(First, City(new(0, -1))),
-            Meeple(Second, City(new(0, 0))),
-            Meeple(Third, City(new(0, 1)))
-        ];
-
-        CityScoreResult result = CityScoring.Score(graph, City(new(0, 0)), placements);
-
-        Assert.Equal(3, result.Scorers.Count);
-        Assert.All(result.Scorers, scorer => Assert.Equal(6, scorer.Points));
-        Assert.Equal(3, result.MeeplesToReturn.Count);
-    }
-
-    [Fact]
-    public void CityWithPennantsScoresTwoExtraPointsForEachPennant()
-    {
-        BoardFeatureGraph graph = BoardFeatureGraph.Build(FeatureGraphTestBoard.Create(
-            (new(0, -1), FeatureGraphTestBoard.Rotated(SampleTiles.CityEndWithPennant, 2)),
+        BoardFeatureGraph graph = Graph(
+            (new(0, -1), Rotated(SampleTiles.CityEndWithPennant, 2)),
             (new(0, 0), SampleTiles.CityAcross),
-            (new(0, 1), SampleTiles.CityEndWithPennant)));
+            (new(0, 1), secondPennant ? SampleTiles.CityEndWithPennant : SampleTiles.CityEnd));
         MeeplePlacement onCity = Meeple(First, City(new(0, 0)));
 
         CityScoreResult result = CityScoring.Score(graph, City(new(0, 0)), [onCity]);
 
         Assert.True(result.IsCompleted);
         Assert.Equal(3, result.TileCount);
-        Assert.Equal(2, result.PennantCount);
+        Assert.Equal(pennants, result.PennantCount);
         // 3 плитки × 2 + 2 герба × 2 = 10 очков.
-        Assert.Equal(10, Assert.Single(result.Scorers).Points);
+        Assert.Equal(points, Assert.Single(result.Scorers).Points);
     }
 
     [Fact]
-    public void CityWithOnePennantGetsOnlyOneBonus()
-    {
-        BoardFeatureGraph graph = BoardFeatureGraph.Build(FeatureGraphTestBoard.Create(
-            (new(0, -1), FeatureGraphTestBoard.Rotated(SampleTiles.CityEndWithPennant, 2)),
-            (new(0, 0), SampleTiles.CityAcross),
-            (new(0, 1), SampleTiles.CityEnd)));
-        MeeplePlacement onCity = Meeple(First, City(new(0, 0)));
-
-        CityScoreResult result = CityScoring.Score(graph, City(new(0, 0)), [onCity]);
-
-        Assert.Equal(1, result.PennantCount);
-        // 3 плитки × 2 + 1 герб × 2 = 8 очков.
-        Assert.Equal(8, Assert.Single(result.Scorers).Points);
-    }
-
-    [Fact]
-    public void ScoringReturnsAllMeeplesOnTheCityToTheirOwners()
-    {
-        BoardFeatureGraph graph = ThreeTileCity();
-        MeeplePlacement firstMeeple = Meeple(First, City(new(0, -1)));
-        MeeplePlacement secondMeeple = Meeple(Second, City(new(0, 1)));
-        MeeplePlacement[] placements = [firstMeeple, secondMeeple];
-
-        Assert.Equal(First.MeepleSupply - 1, MeeplePlacementValidator.CountAvailableMeeples(placements, First));
-
-        CityScoreResult result = CityScoring.Score(graph, City(new(0, 0)), placements);
-        MeeplePlacement[] remaining = placements.Except(result.MeeplesToReturn).ToArray();
-
-        Assert.Equal(2, result.MeeplesToReturn.Count);
-        Assert.Empty(remaining);
-        Assert.Equal(First.MeepleSupply, MeeplePlacementValidator.CountAvailableMeeples(remaining, First));
-        Assert.Equal(Second.MeepleSupply, MeeplePlacementValidator.CountAvailableMeeples(remaining, Second));
-    }
-
-    [Fact]
-    public void FollowerPlacedOnTheCompletingTileScoresImmediately()
-    {
-        BoardFeatureGraph graph = TwoTileCity();
-        FeatureSegmentRef completingSegment = City(new(0, 1));
-
-        // Город свободен: фигурку можно поставить на завершающую плитку и сразу получить очки.
-        Assert.True(MeeplePlacementValidator.Validate(graph, First, [], new(0, 1), completingSegment).IsAllowed);
-
-        MeeplePlacement follower = Meeple(First, completingSegment);
-        CityScoreResult result = CityScoring.Score(graph, completingSegment, [follower]);
-
-        Assert.Equal(4, Assert.Single(result.Scorers).Points);
-        Assert.Equal(new[] { follower }, result.MeeplesToReturn);
-    }
-
-    [Fact]
-    public void UnknownSegmentIsRejected()
+    public void UnknownSegmentAndNullArgumentsAreRejected()
     {
         BoardFeatureGraph graph = TwoTileCity();
 
-        Assert.Throws<ArgumentException>(() =>
-            CityScoring.Score(graph, City(new(9, 9)), []));
-    }
-
-    [Fact]
-    public void NullArgumentsAreRejected()
-    {
-        BoardFeatureGraph graph = TwoTileCity();
-
-        Assert.Throws<ArgumentNullException>(() =>
-            CityScoring.Score(null!, City(new(0, 0)), []));
+        Assert.Throws<ArgumentException>(() => CityScoring.Score(graph, City(new(9, 9)), []));
+        Assert.Throws<ArgumentNullException>(() => CityScoring.Score(null!, City(new(0, 0)), []));
         Assert.Throws<ArgumentNullException>(() =>
             CityScoring.Score(graph, City(new(0, 0)), null!));
     }

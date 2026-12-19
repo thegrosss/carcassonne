@@ -1,13 +1,17 @@
+using Carcassonne.Core.Features;
 using Carcassonne.Core.Meeples;
 
 namespace Carcassonne.Core.Scoring;
 
-/// <summary>
-/// Общие правила начисления очков за объект: очки получают игроки с наибольшим числом фигурок
-/// на объекте, а при равенстве — все такие игроки, каждый в полном размере (очки не делятся).
-/// </summary>
 public static class FeatureScoring
 {
+    internal static (IReadOnlyList<PlayerScore> Scorers, IReadOnlyList<MeeplePlacement> Meeples) ScoreOccupants(
+        FeatureGroup feature, IReadOnlyCollection<MeeplePlacement> placements, int points)
+    {
+        var meeples = MeeplePlacementValidator.FindPlacements(placements, feature);
+        return (DetermineScorers(meeples, points), meeples);
+    }
+
     public static IReadOnlyList<PlayerScore> DetermineScorers(
         IEnumerable<MeeplePlacement> placements,
         int pointsPerPlayer)

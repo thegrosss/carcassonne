@@ -5,16 +5,6 @@ using Carcassonne.Core.Tiles;
 
 namespace Carcassonne.Core.Scoring;
 
-/// <summary>
-/// Подбор очков за объекты, которые завершились выложенной плиткой: дороги и города, которых
-/// коснулась плитка, и монастыри на самой плитке или рядом с ней. Поля в ходе партии не считаются.
-/// </summary>
-/// <remarks>
-/// Метод только собирает результаты готовых правил подсчёта (<see cref="RoadScoring"/>,
-/// <see cref="CityScoring"/>, <see cref="MonasteryScoring"/>). Начисление очков и возврат фигурок
-/// выполняет партия. Завершённый объект без фигурок тоже попадает в результат — тогда очков
-/// никто не получает, но объект считается завершённым.
-/// </remarks>
 public static class TurnScoring
 {
     public static IReadOnlyList<FeatureScoreResult> CollectCompletedFeatures(

@@ -3,11 +3,6 @@ using Carcassonne.Core.Meeples;
 
 namespace Carcassonne.Core.Scoring;
 
-/// <summary>
-/// Общая часть результата подсчёта очков за объект: получатели очков и фигурки, которые
-/// после подсчёта возвращаются в запасы. Если объект не завершён, очки не начисляются,
-/// а фигурки остаются на поле.
-/// </summary>
 public abstract class FeatureScoreResult
 {
     private protected FeatureScoreResult(
@@ -24,7 +19,6 @@ public abstract class FeatureScoreResult
 
     // Дорога, город, поле или монастырь, за который считались очки.
     public FeatureGroup Feature { get; }
-
     public bool IsCompleted { get; }
 
     // Число плиток объекта.
@@ -36,6 +30,5 @@ public abstract class FeatureScoreResult
     // Все фигурки, стоявшие на объекте, включая фигурки игроков без большинства:
     // после подсчёта они возвращаются владельцам.
     public IReadOnlyList<MeeplePlacement> MeeplesToReturn { get; }
-
     public bool HasScorers => Scorers.Count > 0;
 }

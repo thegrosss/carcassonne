@@ -3,16 +3,6 @@ using Carcassonne.Core.Tiles;
 
 namespace Carcassonne.Core.Game;
 
-/// <summary>
-/// Колода плиток, из которой игроки вытягивают по одной плитке за ход.
-/// Порядок вытягивания задаётся при создании колоды, поэтому партии и проверки,
-/// построенные на одной и той же последовательности плиток, воспроизводимы.
-/// </summary>
-/// <remarks>
-/// Колода изменяема: <see cref="Draw"/> забирает верхнюю плитку, и в колоду она уже не возвращается.
-/// Пустая колода означает, что все плитки выложены. Стартовая плитка в колоду не входит:
-/// она кладётся на поле при подготовке партии.
-/// </remarks>
 public sealed class TileDeck
 {
     private readonly List<TileDefinition> tiles;
@@ -54,14 +44,8 @@ public sealed class TileDeck
 
     public bool TryPeek([NotNullWhen(true)] out TileDefinition? tile)
     {
-        if (tiles.Count == 0)
-        {
-            tile = null;
-            return false;
-        }
-
-        tile = tiles[0];
-        return true;
+        tile = tiles.FirstOrDefault();
+        return tile is not null;
     }
 
     // Вытягивает верхнюю плитку: она покидает колоду.
@@ -78,19 +62,17 @@ public sealed class TileDeck
         return true;
     }
 
-    private static List<TileDefinition> CopyAndValidate(IEnumerable<TileDefinition> tiles, string parameterName)
+    internal static List<TileDefinition> CopyAndValidate(IEnumerable<TileDefinition> tiles, string parameterName)
     {
         ArgumentNullException.ThrowIfNull(tiles, parameterName);
 
         var copy = new List<TileDefinition>();
-        foreach (TileDefinition tile in tiles)
+        foreach (var tile in tiles)
         {
             if (tile is null)
                 throw new ArgumentException("Колода не может содержать пустые плитки.", parameterName);
-
             copy.Add(tile);
         }
-
         return copy;
     }
 

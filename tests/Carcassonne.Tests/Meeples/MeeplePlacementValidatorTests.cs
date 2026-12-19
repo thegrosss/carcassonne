@@ -4,6 +4,7 @@ using Carcassonne.Core.Meeples;
 using Carcassonne.Core.Players;
 using Carcassonne.Core.Tiles;
 using Carcassonne.Tests.Features;
+using static Carcassonne.Tests.Features.FeatureGraphTestBoard;
 using Xunit;
 
 namespace Carcassonne.Tests.Meeples;
@@ -11,38 +12,29 @@ namespace Carcassonne.Tests.Meeples;
 // Задача 2: проверка установки фигурки на заранее собранном поле.
 public class MeeplePlacementValidatorTests
 {
-    private static readonly Player First = new("first");
-    private static readonly Player Second = new("second");
-
     // Одна дорога из трёх плиток: тупик, прямая, прямая.
-    private static BoardFeatureGraph ThreeTileRoad() => BoardFeatureGraph.Build(FeatureGraphTestBoard.Create(
+    private static BoardFeatureGraph ThreeTileRoad() => Graph(
         (new(0, -1), SampleTiles.RoadEnd),
         (new(0, 0), SampleTiles.StraightRoad),
-        (new(0, 1), SampleTiles.StraightRoad)));
+        (new(0, 1), SampleTiles.StraightRoad));
 
     // Дорога, замкнутая средней плиткой: оба конца упираются в тупики.
-    private static BoardFeatureGraph RoadCompletedByTheMiddleTile() => BoardFeatureGraph.Build(FeatureGraphTestBoard.Create(
+    private static BoardFeatureGraph RoadCompletedByTheMiddleTile() => Graph(
         (new(0, -1), SampleTiles.RoadEnd),
         (new(0, 0), SampleTiles.StraightRoad),
-        (new(0, 1), FeatureGraphTestBoard.Rotated(SampleTiles.RoadEnd, 2))));
+        (new(0, 1), Rotated(SampleTiles.RoadEnd, 2)));
 
     // Две независимые дороги из двух плиток каждая.
-    private static BoardFeatureGraph TwoIndependentRoads() => BoardFeatureGraph.Build(FeatureGraphTestBoard.Create(
+    private static BoardFeatureGraph TwoIndependentRoads() => Graph(
         (new(0, 0), SampleTiles.StraightRoad),
         (new(0, 1), SampleTiles.StraightRoad),
         (new(5, 0), SampleTiles.StraightRoad),
-        (new(5, 1), SampleTiles.StraightRoad)));
+        (new(5, 1), SampleTiles.StraightRoad));
 
     // Перекрёсток с пристроенной с севера прямой дорогой.
-    private static BoardFeatureGraph CrossroadsWithAttachedRoad() => BoardFeatureGraph.Build(FeatureGraphTestBoard.Create(
+    private static BoardFeatureGraph CrossroadsWithAttachedRoad() => Graph(
         (new(0, 0), SampleTiles.Crossroads),
-        (new(0, -1), SampleTiles.StraightRoad)));
-
-    private static FeatureSegmentRef Road(BoardPosition position, string featureId = "road") =>
-        new(position, featureId);
-
-    private static MeeplePlacement Meeple(Player player, FeatureSegmentRef segment) =>
-        new(player.Id, segment);
+        (new(0, -1), SampleTiles.StraightRoad));
 
     [Fact]
     public void AllowsPlacementOnAFreeRoadOfThePlacedTile()
@@ -72,35 +64,22 @@ public class MeeplePlacementValidatorTests
     }
 
     [Theory]
-    [InlineData(0, -1)]
-    [InlineData(0, 0)]
-    [InlineData(0, 1)]
-    public void ForbidsPlacementWhenAnotherPartOfTheSameRoadIsOccupied(int x, int y)
+    [InlineData("second", -1)]
+    [InlineData("second", 0)]
+    [InlineData("second", 1)]
+    [InlineData("first", 1)]
+    public void ForbidsPlacementWhenAnotherPartOfTheSameRoadIsOccupied(string owner, int y)
     {
         BoardFeatureGraph graph = ThreeTileRoad();
         // Фигурка второго игрока стоит в начале дороги, а плитку выкладывают в любой её точке.
-        MeeplePlacement[] placements = [Meeple(Second, Road(new(0, -1)))];
+        MeeplePlacement[] placements = [new(owner, Road(new(0, -1)))];
 
         MeeplePlacementResult result =
-            MeeplePlacementValidator.Validate(graph, First, placements, new(x, y), Road(new(x, y)));
+            MeeplePlacementValidator.Validate(graph, First, placements, new(0, y), Road(new(0, y)));
 
         Assert.False(result.IsAllowed);
         Assert.Equal(MeeplePlacementError.FeatureOccupied, result.Error);
-        Assert.Contains(Second.Id, result.Message);
-    }
-
-    [Fact]
-    public void ForbidsPlacementWhenThePlayerHasAMeepleOnTheSameRoad()
-    {
-        BoardFeatureGraph graph = ThreeTileRoad();
-        MeeplePlacement[] placements = [Meeple(First, Road(new(0, -1)))];
-
-        MeeplePlacementResult result =
-            MeeplePlacementValidator.Validate(graph, First, placements, new(0, 1), Road(new(0, 1)));
-
-        Assert.False(result.IsAllowed);
-        Assert.Equal(MeeplePlacementError.FeatureOccupied, result.Error);
-        Assert.Contains(First.Id, result.Message);
+        Assert.Contains(owner, result.Message);
     }
 
     [Fact]
@@ -132,61 +111,24 @@ public class MeeplePlacementValidatorTests
         Assert.Equal(MeeplePlacementError.NoMeeplesAvailable, result.Error);
     }
 
-    [Fact]
-    public void AllowsPlacementWhenThePlayersMeeplesStandOnAnotherRoad()
+    [Theory]
+    [InlineData("worker", 3, 1)]
+    [InlineData("second", 1, 0)]
+    public void FiguresOnOtherRoadsOnlyUseTheirOwnersSupply(string owner, int supply, int used)
     {
-        BoardFeatureGraph graph = TwoIndependentRoads();
-        var player = new Player("worker", meepleSupply: 3);
-        MeeplePlacement[] placements =
-        [
-            Meeple(player, Road(new(5, 0))),
-            Meeple(Second, Road(new(5, 1)))
-        ];
-
-        MeeplePlacementResult result =
-            MeeplePlacementValidator.Validate(graph, player, placements, new(0, 0), Road(new(0, 0)));
-
-        Assert.True(result.IsAllowed);
-    }
-
-    [Fact]
-    public void MeeplesOfOtherPlayersOnAnotherRoadDoNotBlockPlacement()
-    {
-        BoardFeatureGraph graph = TwoIndependentRoads();
-        MeeplePlacement[] placements =
-        [
-            Meeple(Second, Road(new(5, 0))),
-            Meeple(Second, Road(new(5, 1)))
-        ];
-
-        MeeplePlacementResult result =
-            MeeplePlacementValidator.Validate(graph, First, placements, new(0, 0), Road(new(0, 0)));
-
-        Assert.True(result.IsAllowed);
-    }
-
-    [Fact]
-    public void MeeplesOfOtherPlayersDoNotSpendThePlayersSupply()
-    {
-        BoardFeatureGraph graph = TwoIndependentRoads();
-        var player = new Player("worker", meepleSupply: 1);
-        // Все фигурки на поле чужие и стоят на другой дороге.
-        MeeplePlacement[] placements =
-        [
-            Meeple(Second, Road(new(5, 0))),
-            Meeple(Second, Road(new(5, 1)))
-        ];
-
-        Assert.Equal(0, MeeplePlacementValidator.CountUsedMeeples(placements, player.Id));
-        Assert.Equal(1, MeeplePlacementValidator.CountAvailableMeeples(placements, player));
+        var graph = TwoIndependentRoads();
+        var player = new Player("worker", supply);
+        MeeplePlacement[] placements = [new(owner, Road(new(5, 0))), Meeple(Second, Road(new(5, 1)))];
+        Assert.Equal(used, MeeplePlacementValidator.CountUsedMeeples(placements, player.Id));
+        Assert.Equal(supply - used, MeeplePlacementValidator.CountAvailableMeeples(placements, player));
         Assert.True(MeeplePlacementValidator.Validate(graph, player, placements, new(0, 0), Road(new(0, 0))).IsAllowed);
     }
 
     [Fact]
     public void AnotherSegmentOfTheSameTileDoesNotBlockPlacement()
     {
-        BoardFeatureGraph graph = BoardFeatureGraph.Build(FeatureGraphTestBoard.Create(
-            (new(0, 0), SampleTiles.Crossroads)));
+        BoardFeatureGraph graph = Graph(
+            (new(0, 0), SampleTiles.Crossroads));
         // На перекрёстке четыре независимые дороги: фигурка на восточной ветке
         // не мешает поставить фигурку на северную.
         MeeplePlacement[] placements = [Meeple(Second, Road(new(0, 0), "road-east"))];
@@ -229,68 +171,26 @@ public class MeeplePlacementValidatorTests
         Assert.True(result.IsAllowed);
     }
 
-    [Fact]
-    public void AllowsAFollowerOnAMonasteryOfThePlacedTileAndRejectsASecond()
+    public static TheoryData<TileDefinition, string, string> SeparateFeatures => new()
     {
-        BoardFeatureGraph graph = BoardFeatureGraph.Build(FeatureGraphTestBoard.Create(
-            (new(0, 0), SampleTiles.Monastery)));
-        var monastery = new FeatureSegmentRef(new(0, 0), "monastery");
-        var field = new FeatureSegmentRef(new(0, 0), "field");
+        { SampleTiles.Monastery, "monastery", "field" },
+        { SampleTiles.SplitCities, "north-city", "south-city" },
+        { SampleTiles.StraightRoad, "west-field", "east-field" }
+    };
 
-        Assert.True(MeeplePlacementValidator.Validate(graph, First, [], new(0, 0), monastery).IsAllowed);
-
-        // Чужая фигурка на поле этой же плитки монастырь не занимает.
-        MeeplePlacement[] onField = [Meeple(Second, field)];
-        Assert.True(MeeplePlacementValidator.Validate(graph, First, onField, new(0, 0), monastery).IsAllowed);
-
-        // А фигурка на самом монастыре занимает его.
-        MeeplePlacement[] onMonastery = [Meeple(Second, monastery)];
-        MeeplePlacementResult result =
-            MeeplePlacementValidator.Validate(graph, First, onMonastery, new(0, 0), monastery);
-
-        Assert.Equal(MeeplePlacementError.FeatureOccupied, result.Error);
-    }
-
-    [Fact]
-    public void AllowsAFollowerOnACityOfThePlacedTileAndKeepsSplitCitiesApart()
+    [Theory]
+    [MemberData(nameof(SeparateFeatures))]
+    public void OnlyTheOccupiedFeatureIsBlocked(TileDefinition tile, string featureId, string otherId)
     {
-        BoardFeatureGraph graph = BoardFeatureGraph.Build(FeatureGraphTestBoard.Create(
-            (new(0, 0), SampleTiles.SplitCities)));
-        var northCity = new FeatureSegmentRef(new(0, 0), "north-city");
-        var southCity = new FeatureSegmentRef(new(0, 0), "south-city");
+        BoardPosition cell = new(0, 0);
+        var graph = Graph((cell, tile));
+        var target = new FeatureSegmentRef(cell, featureId);
+        var other = new FeatureSegmentRef(cell, otherId);
 
-        Assert.True(MeeplePlacementValidator.Validate(graph, First, [], new(0, 0), northCity).IsAllowed);
-
-        // Две независимые части города на одной плитке считаются раздельно.
-        MeeplePlacement[] onSouth = [Meeple(Second, southCity)];
-        Assert.True(MeeplePlacementValidator.Validate(graph, First, onSouth, new(0, 0), northCity).IsAllowed);
-
-        MeeplePlacement[] onNorth = [Meeple(Second, northCity)];
-        MeeplePlacementResult result =
-            MeeplePlacementValidator.Validate(graph, First, onNorth, new(0, 0), northCity);
-
-        Assert.Equal(MeeplePlacementError.FeatureOccupied, result.Error);
-    }
-
-    [Fact]
-    public void AllowsAFollowerOnAFieldOfThePlacedTileAndKeepsFieldsApart()
-    {
-        BoardFeatureGraph graph = BoardFeatureGraph.Build(FeatureGraphTestBoard.Create(
-            (new(0, 0), SampleTiles.StraightRoad)));
-        var westField = new FeatureSegmentRef(new(0, 0), "west-field");
-        var eastField = new FeatureSegmentRef(new(0, 0), "east-field");
-
-        Assert.True(MeeplePlacementValidator.Validate(graph, First, [], new(0, 0), westField).IsAllowed);
-
-        // Поля по разные стороны дороги на одной плитке независимы.
-        MeeplePlacement[] onEast = [Meeple(Second, eastField)];
-        Assert.True(MeeplePlacementValidator.Validate(graph, First, onEast, new(0, 0), westField).IsAllowed);
-
-        MeeplePlacement[] onWest = [Meeple(Second, westField)];
-        MeeplePlacementResult result =
-            MeeplePlacementValidator.Validate(graph, First, onWest, new(0, 0), westField);
-
-        Assert.Equal(MeeplePlacementError.FeatureOccupied, result.Error);
+        Assert.True(MeeplePlacementValidator.Validate(graph, First, [], cell, target).IsAllowed);
+        Assert.True(MeeplePlacementValidator.Validate(graph, First, [Meeple(Second, other)], cell, target).IsAllowed);
+        var blocked = MeeplePlacementValidator.Validate(graph, First, [Meeple(Second, target)], cell, target);
+        Assert.Equal(MeeplePlacementError.FeatureOccupied, blocked.Error);
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using Carcassonne.Core.Game;
+using Carcassonne.Core.Meeples;
 using Carcassonne.Core.Players;
 using Carcassonne.Core.Tiles;
 using ReactiveUI;
@@ -35,41 +36,26 @@ public class TurnPanelViewModel : ReactiveObject
         if (field?.IsSearchingPlacements == true)
             PhaseHint = "Ищем места для плитки…";
         Steps = IsFinished ? [] : BuildSteps(PhaseNumber);
-        FreeMeeples = ActivePlayer.MeeplesLeft;
-        Tile = snapshot.CurrentTile ?? PlacedTile(snapshot);
+        Tile = snapshot.CurrentTile ?? snapshot.PlacedTile;
         DeckCount = snapshot.DrawPile.Count;
     }
 
     public IReadOnlyList<PlayerScoreRow> Rows { get; }
-
     public bool IsFinished => _snapshot.Phase == TurnPhase.Finished;
-
     public string ResultText { get; } = string.Empty;
 
     public PlayerScoreRow ActivePlayer { get; }
-
     public int PhaseNumber { get; }
-
     public int PhaseCount => 3;
-
     public string PhaseTitle { get; }
-
     public string PhaseHint { get; }
-
     public IReadOnlyList<PhaseStep> Steps { get; }
-
-    public int FreeMeeples { get; }
-
+    public int FreeMeeples => ActivePlayer.MeeplesLeft;
     public TileDefinition? Tile { get; }
-
     public int DeckCount { get; }
-
     public bool CanPlaceMeeple { get; }
-
     public bool CanSkipMeeple => _snapshot.Phase == TurnPhase.PlaceMeeple;
-
     public bool CanEndTurn => _snapshot.Phase == TurnPhase.PassTurn;
-
     public bool CanDiscardTile { get; }
 
     private static string DescribePhase(TurnPhase phase) => phase switch
@@ -98,11 +84,6 @@ public class TurnPanelViewModel : ReactiveObject
         return steps.AsReadOnly();
     }
 
-    private static TileDefinition? PlacedTile(GameSnapshot snapshot) =>
-        snapshot.PlacedTilePosition is { } position && snapshot.Board.TryGetValue(position, out TileDefinition? tile)
-            ? tile
-            : null;
-
     private static IReadOnlyList<PlayerScoreRow> BuildRows(
         IReadOnlyList<GameRosterEntry> players,
         GameSnapshot snapshot)
@@ -113,14 +94,13 @@ public class TurnPanelViewModel : ReactiveObject
         {
             Player player = snapshot.Players[index];
             GameRosterEntry? entry = players.FirstOrDefault(item => item.Name == player.Id);
-            int onBoard = snapshot.Meeples.Count(meeple => meeple.PlayerId == player.Id);
 
             rows.Add(new PlayerScoreRow(
                 Number: index + 1,
                 Name: player.Id,
                 Color: entry?.Color ?? PlayerPalette.All[0],
-                Score: snapshot.Scores.TryGetValue(player.Id, out int score) ? score : 0,
-                MeeplesLeft: Math.Max(0, player.MeepleSupply - onBoard),
+                Score: snapshot.Scores[player.Id],
+                MeeplesLeft: MeeplePlacementValidator.CountAvailableMeeples(snapshot.Meeples, player),
                 IsActive: snapshot.Phase != TurnPhase.Finished && index == snapshot.CurrentPlayerIndex));
         }
 

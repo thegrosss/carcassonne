@@ -18,12 +18,9 @@ public class GameScreenViewModel : ScreenViewModel
     private readonly bool _searchInBackground;
     private TurnPanelViewModel _panel;
     private FieldViewModel _field;
-    private ICommand _placeMeeple;
-    private ICommand _skipMeeple;
-    private ICommand _endTurn;
-    private ICommand _discardTile;
     private string? _message;
     private string? _saveStatus;
+    private bool _canGoBack = true;
 
     public GameScreenViewModel(IReadOnlyList<GameRosterEntry> players, GameSession session, Action back,
         GameSaveFile? saveFile = null, BoardSelection? selection = null, bool searchInBackground = true)
@@ -40,9 +37,9 @@ public class GameScreenViewModel : ScreenViewModel
             ? ReactiveCommand.Create(() => { }, Signal.Return(false))
             : ReactiveCommand.CreateFromTask(() => SaveGameAsync(saveFile));
         Save = save;
-        Back = ReactiveCommand.Create(back, save.IsExecuting.Select(saving => !saving));
+        Back = ReactiveCommand.Create(back, this.WhenAnyValue(screen => screen.CanGoBack));
 
-        (_placeMeeple, _skipMeeple, _endTurn, _discardTile) = BuildCommands();
+        (PlaceMeeple, SkipMeeple, EndTurn, DiscardTile) = BuildCommands();
         PlacementSearch = CompletePlacementSearchAsync(snapshot, selection);
     }
 
@@ -75,12 +72,15 @@ public class GameScreenViewModel : ScreenViewModel
     }
 
     public bool HasMessage => _message is not null;
-
     public ICommand Back { get; }
-
     public ICommand Save { get; }
-
     public Task PlacementSearch { get; private set; }
+
+    public bool CanGoBack
+    {
+        get => _canGoBack;
+        private set => this.RaiseAndSetIfChanged(ref _canGoBack, value);
+    }
 
     public string? SaveStatus
     {
@@ -88,29 +88,10 @@ public class GameScreenViewModel : ScreenViewModel
         private set => this.RaiseAndSetIfChanged(ref _saveStatus, value);
     }
 
-    public ICommand PlaceMeeple
-    {
-        get => _placeMeeple;
-        private set => this.RaiseAndSetIfChanged(ref _placeMeeple, value);
-    }
-
-    public ICommand SkipMeeple
-    {
-        get => _skipMeeple;
-        private set => this.RaiseAndSetIfChanged(ref _skipMeeple, value);
-    }
-
-    public ICommand EndTurn
-    {
-        get => _endTurn;
-        private set => this.RaiseAndSetIfChanged(ref _endTurn, value);
-    }
-
-    public ICommand DiscardTile
-    {
-        get => _discardTile;
-        private set => this.RaiseAndSetIfChanged(ref _discardTile, value);
-    }
+    public ICommand PlaceMeeple { get; private set; }
+    public ICommand SkipMeeple { get; private set; }
+    public ICommand EndTurn { get; private set; }
+    public ICommand DiscardTile { get; private set; }
 
     // Применяет результат действия: обновляет партию или показывает причину отказа.
     private void Apply(GameActionResult result)
@@ -152,6 +133,10 @@ public class GameScreenViewModel : ScreenViewModel
         Panel = new TurnPanelViewModel(_players, snapshot, field);
         Field = field;
         (PlaceMeeple, SkipMeeple, EndTurn, DiscardTile) = BuildCommands();
+        this.RaisePropertyChanged(nameof(PlaceMeeple));
+        this.RaisePropertyChanged(nameof(SkipMeeple));
+        this.RaisePropertyChanged(nameof(EndTurn));
+        this.RaisePropertyChanged(nameof(DiscardTile));
         Refreshed?.Invoke();
     }
 
@@ -180,6 +165,7 @@ public class GameScreenViewModel : ScreenViewModel
 
     private async Task SaveGameAsync(GameSaveFile saveFile)
     {
+        CanGoBack = false;
         try
         {
             SaveStatus = "Сохраняем…";
@@ -191,6 +177,10 @@ public class GameScreenViewModel : ScreenViewModel
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             SaveStatus = "Не удалось сохранить партию";
+        }
+        finally
+        {
+            CanGoBack = true;
         }
     }
 }

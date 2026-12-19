@@ -2,12 +2,10 @@ using System.Windows.Media;
 
 namespace Carcassonne.Desktop.ViewModels;
 
-/// <summary>Цвета игроков базовой игры.</summary>
 public static class PlayerPalette
 {
     private const string IconRoot = "pack://application:,,,/Carcassonne.Desktop;component/Assets/";
 
-    /// <summary>Все цвета в порядке выдачи.</summary>
     public static IReadOnlyList<PlayerColorOption> All { get; } =
     [
         new PlayerColorOption("red", "Красный", Color.FromRgb(0xC0, 0x39, 0x2B), IconRoot + "MeepleRed.png"),
@@ -17,7 +15,6 @@ public static class PlayerPalette
         new PlayerColorOption("black", "Чёрный", Color.FromRgb(0x2B, 0x2B, 0x2B), IconRoot + "MeepleBlack.png")
     ];
 
-    /// <summary>Возвращает цвет по коду.</summary>
     public static PlayerColorOption ByKey(string key) =>
         All.FirstOrDefault(color => string.Equals(color.Key, key, StringComparison.Ordinal))
         ?? throw new ArgumentException($"Неизвестный цвет игрока: '{key}'.", nameof(key));

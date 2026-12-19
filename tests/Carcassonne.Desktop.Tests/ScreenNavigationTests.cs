@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -11,6 +12,7 @@ using Carcassonne.Core.Players;
 using Carcassonne.Core.Tiles;
 using Carcassonne.Desktop.ViewModels;
 using Carcassonne.Desktop.Views;
+using static Carcassonne.Desktop.Tests.TestScreen;
 using Xunit;
 
 namespace Carcassonne.Desktop.Tests;
@@ -58,6 +60,72 @@ public class ScreenNavigationTests
         Assert.Empty(FindVisualChildren<MainMenuView>(host));
         Assert.Single(FindVisualChildren<RulesView>(host));
         window.Close();
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task BackButtonReturnsToMenuAfterSaving(bool validPath) => RunOnStaThread(() =>
+    {
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        var folder = Directory.CreateTempSubdirectory("carcassonne-test-");
+        string path = validPath ? Path.Combine(folder.FullName, "save.json") : folder.FullName;
+        var window = new MainWindow();
+        try
+        {
+            var shell = new MainWindowViewModel(() => { }, new GameSaveFile(path));
+            window.DataContext = shell;
+            var host = Assert.IsType<ContentControl>(window.Content);
+            shell.ShowGame(Roster);
+            var screen = Assert.IsType<GameScreenViewModel>(shell.CurrentScreen);
+            Arrange(host);
+            var view = Assert.Single(FindVisualChildren<GameScreenView>(host));
+            var turnArea = (Grid)view.FindName("TurnArea");
+            Button back = FindVisualChildren<Button>(turnArea).Single(button => Equals(button.Content, "Назад в меню"));
+
+            for (int i = 0; i < 6; i++)
+            {
+                WaitForPlacements(screen);
+                if (screen.Panel.CanDiscardTile)
+                    screen.DiscardTile.Execute(null);
+                else
+                {
+                    screen.Field.Select(screen.Field.Cells[0]);
+                    screen.Field.PlaceTile.Execute(null);
+                    screen.SkipMeeple.Execute(null);
+                    screen.EndTurn.Execute(null);
+                }
+                Arrange(host);
+            }
+
+            WaitForPlacements(screen);
+            Assert.True(back.IsEnabled);
+            var saved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            bool backWasDisabled = false;
+            back.Command.CanExecuteChanged += (_, _) =>
+            {
+                if (!back.Command.CanExecute(null))
+                    backWasDisabled = true;
+                else if (backWasDisabled)
+                    saved.TrySetResult();
+            };
+            screen.Save.Execute(null);
+            WaitForTask(saved.Task);
+
+            Assert.True(backWasDisabled);
+            Assert.Equal(validPath ? "Партия сохранена" : "Не удалось сохранить партию", screen.SaveStatus);
+            Assert.True(back.IsEnabled);
+            Assert.True(back.Command.CanExecute(null));
+            back.Command.Execute(null);
+            Arrange(host);
+            Assert.IsType<MainMenuViewModel>(shell.CurrentScreen);
+            Assert.Single(FindVisualChildren<MainMenuView>(host));
+        }
+        finally
+        {
+            window.Close();
+            folder.Delete(recursive: true);
+        }
     });
 
     [Fact]
@@ -150,15 +218,8 @@ public class ScreenNavigationTests
     [Fact]
     public Task GameScreenViewShowsTheTurnPanel() => RunOnStaThread(() =>
     {
-        GameRosterEntry[] players =
-        [
-            new GameRosterEntry(1, "Аня", PlayerPalette.ByKey("red")),
-            new GameRosterEntry(2, "Боря", PlayerPalette.ByKey("blue"))
-        ];
-        var screen = new GameScreenViewModel(players, DemoPosition.CreateSession(["Аня", "Боря"]), () => { },
-            searchInBackground: false);
-        var view = new GameScreenView { DataContext = screen };
-        Arrange(view);
+        var screen = CreateScreen(out _);
+        var view = ShowScreen(screen);
 
         var turnArea = (Grid)view.FindName("TurnArea");
         Assert.Equal(Visibility.Visible, turnArea.Visibility);
@@ -216,17 +277,11 @@ public class ScreenNavigationTests
     [Fact]
     public Task LastTurnShowsTheWinnerAndFinalStandings() => RunOnStaThread(() =>
     {
-        var players = new[]
-        {
-            new GameRosterEntry(1, "Аня", PlayerPalette.ByKey("red")),
-            new GameRosterEntry(2, "Боря", PlayerPalette.ByKey("blue"))
-        };
         var session = new GameSession(GameSetup.CreateDemo(
             ["Аня", "Боря"], [SampleTiles.Monastery, SampleTiles.Monastery]));
         var navigator = new RecordingNavigator();
-        var screen = new GameScreenViewModel(players, session, navigator.ShowMainMenu, searchInBackground: false);
-        var view = new GameScreenView { DataContext = screen };
-        Arrange(view);
+        var screen = new GameScreenViewModel(Roster, session, navigator.ShowMainMenu, searchInBackground: false);
+        var view = ShowScreen(screen);
 
         screen.Field.Select(new BoardPosition(0, 1));
         screen.Field.PlaceTile.Execute(null);
@@ -252,30 +307,10 @@ public class ScreenNavigationTests
     });
 
     [Fact]
-    public Task ClickingAFeatureMarkerOnTheBoardChoosesTheSegment() => RunOnStaThread(() =>
+    public Task ClickingAMarkerSelectsAndHighlightsItsSegment() => RunOnStaThread(() =>
     {
         GameScreenViewModel screen = ScreenWithAPlacedTile();
-        var view = new GameScreenView { DataContext = screen };
-        Arrange(view);
-        BoardView board = Assert.Single(FindVisualChildren<BoardView>(view));
-
-        FeatureSegmentRef expected = screen.Field.AvailableSegments[0];
-        Border marker = Marker(board, expected);
-
-        board.SelectCellAt(marker.TranslatePoint(new Point(12, 12), board));
-        Arrange(view);
-
-        Assert.Equal(expected, screen.Field.SelectedSegment);
-        Assert.StartsWith("Фигурка: ", screen.Field.PlacementText);
-        Assert.Contains(FindVisualChildren<TextBlock>(view), text => text.Text == screen.Field.PlacementText);
-    });
-
-    [Fact]
-    public Task ChosenFeatureMarkerIsHighlighted() => RunOnStaThread(() =>
-    {
-        GameScreenViewModel screen = ScreenWithAPlacedTile();
-        var view = new GameScreenView { DataContext = screen };
-        Arrange(view);
+        var view = ShowScreen(screen);
         BoardView board = Assert.Single(FindVisualChildren<BoardView>(view));
 
         FeatureSegmentRef chosen = screen.Field.AvailableSegments[0];
@@ -284,6 +319,9 @@ public class ScreenNavigationTests
         board.SelectCellAt(Marker(board, chosen).TranslatePoint(new Point(12, 12), board));
         Arrange(view);
 
+        Assert.Equal(chosen, screen.Field.SelectedSegment);
+        Assert.StartsWith("Фигурка: ", screen.Field.PlacementText);
+        Assert.Contains(FindVisualChildren<TextBlock>(view), text => text.Text == screen.Field.PlacementText);
         Border highlighted = Marker(board, chosen);
         Assert.True(highlighted.BorderThickness.Left > 1);
         Assert.NotEqual(Brushes.FloralWhite, highlighted.Background);
@@ -297,8 +335,7 @@ public class ScreenNavigationTests
     public Task TurnCommandButtonsGoOutWithTheEndOfThePhase(string action) => RunOnStaThread(() =>
     {
         GameScreenViewModel screen = ScreenWithAPlacedTile();
-        var view = new GameScreenView { DataContext = screen };
-        Arrange(view);
+        var view = ShowScreen(screen);
         BoardView board = Assert.Single(FindVisualChildren<BoardView>(view));
         Border marker = Marker(board, screen.Field.AvailableSegments[0]);
         board.SelectCellAt(marker.TranslatePoint(new Point(12, 12), board));
@@ -322,11 +359,10 @@ public class ScreenNavigationTests
     [Fact]
     public Task PlateButtonsThatCannotBePressedLookDimmed() => RunOnStaThread(() =>
     {
-        var view = new GameScreenView { DataContext = Screen() };
-        Arrange(view);
+        var view = ShowScreen(CreateScreen(out _));
 
-        Button live = FindVisualChildren<Button>(view).Single(button => Equals(button.Content, "Повернуть плитку"));
-        Button blocked = FindVisualChildren<Button>(view).Single(button => Equals(button.Content, "Закончить ход"));
+        Button live = FindButton(view, "Повернуть плитку");
+        Button blocked = FindButton(view, "Закончить ход");
 
         Assert.True(live.IsEnabled);
         Assert.False(blocked.IsEnabled);
@@ -339,8 +375,7 @@ public class ScreenNavigationTests
     {
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
         GameScreenViewModel screen = StuckScreen();
-        var view = new GameScreenView { DataContext = screen };
-        Arrange(view);
+        var view = ShowScreen(screen);
         if (screen.Field.IsSearchingPlacements)
             Assert.False(FindButton(view, "Поставить плитку").IsEnabled);
         WaitForPlacements(screen);
@@ -383,18 +418,16 @@ public class ScreenNavigationTests
         button.Command.Execute(button.CommandParameter);
     }
 
-    private static GameScreenViewModel Screen() => new(
-        [
-            new GameRosterEntry(1, "Аня", PlayerPalette.ByKey("red")),
-            new GameRosterEntry(2, "Боря", PlayerPalette.ByKey("blue"))
-        ],
-        DemoPosition.CreateSession(["Аня", "Боря"]),
-        () => { },
-        searchInBackground: false);
+    private static GameScreenView ShowScreen(GameScreenViewModel screen)
+    {
+        var view = new GameScreenView { DataContext = screen };
+        Arrange(view);
+        return view;
+    }
 
     private static GameScreenViewModel ScreenWithAPlacedTile()
     {
-        GameScreenViewModel screen = Screen();
+        var screen = CreateScreen(out _);
         screen.Field.Select(screen.Field.Cells[0]);
         screen.Field.PlaceTile.Execute(null);
         return screen;
@@ -408,23 +441,19 @@ public class ScreenNavigationTests
             [SampleTiles.Crossroads, SampleTiles.StraightRoad],
             SampleTiles.Monastery));
 
-        return new GameScreenViewModel(
-            [
-                new GameRosterEntry(1, "Аня", PlayerPalette.ByKey("red")),
-                new GameRosterEntry(2, "Боря", PlayerPalette.ByKey("blue"))
-            ],
-            new GameSession(state),
-            () => { });
+        return new GameScreenViewModel(Roster, new GameSession(state), () => { });
     }
 
-    private static void WaitForPlacements(GameScreenViewModel screen)
+    private static void WaitForPlacements(GameScreenViewModel screen) => WaitForTask(screen.PlacementSearch);
+
+    private static void WaitForTask(Task task)
     {
         var dispatcher = Dispatcher.CurrentDispatcher;
         var frame = new DispatcherFrame();
-        Task search = screen.PlacementSearch.WaitAsync(TimeSpan.FromSeconds(5));
-        _ = search.ContinueWith(_ => dispatcher.InvokeAsync(() => frame.Continue = false), TaskScheduler.Default);
+        Task completion = task.WaitAsync(TimeSpan.FromSeconds(5));
+        _ = completion.ContinueWith(_ => dispatcher.InvokeAsync(() => frame.Continue = false), TaskScheduler.Default);
         Dispatcher.PushFrame(frame);
-        search.GetAwaiter().GetResult();
+        completion.GetAwaiter().GetResult();
     }
 
     private static void Arrange(FrameworkElement element)
@@ -450,25 +479,5 @@ public class ScreenNavigationTests
                 yield return descendant;
             }
         }
-    }
-
-    private static Task RunOnStaThread(Action test)
-    {
-        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                test();
-                completion.SetResult();
-            }
-            catch (Exception exception)
-            {
-                completion.SetException(exception);
-            }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        return completion.Task;
     }
 }

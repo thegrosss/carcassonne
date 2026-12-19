@@ -4,6 +4,7 @@ using Carcassonne.Core.Features;
 using Carcassonne.Core.Game;
 using Carcassonne.Core.Tiles;
 using Carcassonne.Desktop.ViewModels;
+using static Carcassonne.Desktop.Tests.TestScreen;
 using Xunit;
 
 namespace Carcassonne.Desktop.Tests;
@@ -30,12 +31,30 @@ public class FieldViewModelTests
     }
 
     [Fact]
-    public void NothingIsSelectedUntilThePlayerPicksACell()
+    public void OnlyLegalCellsEnablePlacement()
     {
         var field = CreateField();
 
         Assert.Null(field.Selected);
         Assert.False(field.HasSelection);
+        Assert.False(field.PlaceTile.CanExecute(null));
+        Assert.Equal($"Поворот {field.Rotation}° — выбери клетку", field.PlacementText);
+
+        BoardPosition cell = field.Cells[0];
+
+        field.Select(cell);
+
+        Assert.True(field.HasSelection);
+        TilePlacement selected = field.Selected!.Value;
+        Assert.Equal(cell, selected.Position);
+        Assert.Equal(field.Rotation, selected.RotationDegrees);
+        Assert.True(field.PlaceTile.CanExecute(null));
+        Assert.Equal(
+            $"Клетка ({cell.X}, {cell.Y}), поворот {selected.RotationDegrees}°",
+            field.PlacementText);
+
+        field.Select(new BoardPosition(7, 7));
+        Assert.Null(field.Selected);
         Assert.False(field.PlaceTile.CanExecute(null));
         Assert.Equal($"Поворот {field.Rotation}° — выбери клетку", field.PlacementText);
     }
@@ -81,54 +100,27 @@ public class FieldViewModelTests
     }
 
     [Fact]
-    public void RotatingTheTileMovesTheCellsItFits()
+    public void RotatingUpdatesThePreviewAndLegalCells()
     {
         var field = CreateField(SampleTiles.CurvedRoad);
-        BoardPosition[] before = [.. field.Cells];
-        Assert.NotEmpty(before);
-
-        field.Rotate();
-
+        var originalCells = field.Cells.ToArray();
+        Assert.NotEmpty(originalCells);
         Assert.True(field.CanRotate);
-        Assert.Equal(90, field.Rotation);
-        Assert.NotEqual(before, field.Cells.ToArray());
-        Assert.All(field.Cells, cell => Assert.Contains(field.Placements, placement =>
-            placement.Position == cell && placement.RotationDegrees == field.Rotation));
-    }
 
-    [Fact]
-    public void RotationTurnsTheTileByNinetyDegrees()
-    {
-        var field = CreateField(SampleTiles.CurvedRoad);
-        var angles = new List<int> { field.Rotation };
-
-        for (int step = 0; step < 3; step++)
+        foreach (int angle in new[] { 0, 90, 180, 270 })
         {
+            Assert.Equal(angle, field.Rotation);
+            var expected = TileRotation.Rotate(field.Tile!, angle);
+            Assert.All(BoardGeometry.Sides, side => Assert.Equal(expected.GetSide(side), field.RotatedTile!.GetSide(side)));
+            Assert.Equal(field.Placements.Where(p => p.RotationDegrees == angle).Select(p => p.Position), field.Cells);
+            if (angle == 90)
+            {
+                Assert.NotEqual(originalCells, field.Cells.ToArray());
+                Assert.Equal("Поворот 90° — выбери клетку", field.PlacementText);
+            }
             field.Rotate();
-            angles.Add(field.Rotation);
         }
-
-        Assert.Equal(new[] { 0, 90, 180, 270 }, angles);
-
-        field.Rotate();
         Assert.Equal(0, field.Rotation);
-    }
-
-    [Fact]
-    public void TheRotatedTileIsShownBeforeThePlacement()
-    {
-        var field = CreateField(SampleTiles.CurvedRoad);
-        TileDefinition tile = field.Tile!;
-        Assert.Equal(0, field.Rotation);
-
-        field.Rotate();
-
-        Assert.Equal("Поворот 90° — выбери клетку", field.PlacementText);
-        Assert.All(
-            BoardGeometry.Sides,
-            side => Assert.Equal(
-                TileRotation.Rotate(tile, 90).GetSide(side),
-                field.RotatedTile!.GetSide(side)));
     }
 
     [Fact]
@@ -151,37 +143,6 @@ public class FieldViewModelTests
         }
 
         Assert.True(dropped, "ни один поворот не снял выбор");
-    }
-
-    [Fact]
-    public void SelectingALegalCellOffersThePlacement()
-    {
-        var field = CreateField();
-        BoardPosition cell = field.Cells[0];
-
-        field.Select(cell);
-
-        Assert.True(field.HasSelection);
-        TilePlacement selected = field.Selected!.Value;
-        Assert.Equal(cell, selected.Position);
-        Assert.Equal(field.Rotation, selected.RotationDegrees);
-        Assert.True(field.PlaceTile.CanExecute(null));
-        Assert.Equal(
-            $"Клетка ({cell.X}, {cell.Y}), поворот {selected.RotationDegrees}°",
-            field.PlacementText);
-    }
-
-    [Fact]
-    public void SelectingACellThatDoesNotFitClearsTheChoice()
-    {
-        var field = CreateField();
-        field.Select(field.Cells[0]);
-
-        field.Select(new BoardPosition(7, 7));
-
-        Assert.Null(field.Selected);
-        Assert.False(field.PlaceTile.CanExecute(null));
-        Assert.Equal($"Поворот {field.Rotation}° — выбери клетку", field.PlacementText);
     }
 
     [Fact]
@@ -211,6 +172,8 @@ public class FieldViewModelTests
     public void AfterThePlacementTheScreenShowsTheMeepleStep()
     {
         var screen = CreateScreen(out GameSession session, SampleTiles.CurvedRoad);
+        Assert.Empty(screen.Field.AvailableSegments);
+        Assert.Null(screen.Field.SelectedSegment);
         BoardPosition cell = screen.Field.Cells[0];
         screen.Field.Select(cell);
         int refreshed = 0;
@@ -223,72 +186,33 @@ public class FieldViewModelTests
         Assert.Null(screen.Field.Tile);
         Assert.Empty(screen.Field.Placements);
         Assert.Empty(screen.Field.Cells);
+        Assert.Equal(3, screen.Field.AvailableSegments.Count);
         Assert.Null(screen.Field.Selected);
         Assert.Same(session.Snapshot().Board[cell], screen.Field.RotatedTile);
         Assert.Equal("Выбери участок на плите", screen.Field.PlacementText);
     }
 
     [Fact]
-    public void AfterThePlacementTheFieldOffersTheSegmentsForTheMeeple()
+    public void ThePlayerCanSelectAndClearAnAvailableSegment()
     {
-        FieldViewModel field = FieldAfterPlacement(SampleTiles.CurvedRoad);
-
-        Assert.Equal(3, field.AvailableSegments.Count);
-        Assert.Empty(field.Cells);
-        Assert.Equal("Выбери участок на плите", field.PlacementText);
-    }
-
-    [Fact]
-    public void BeforeThePlacementThereIsNothingToPutAMeepleOn()
-    {
-        var field = CreateField(SampleTiles.CurvedRoad);
-
-        Assert.Empty(field.AvailableSegments);
-        Assert.Null(field.SelectedSegment);
-    }
-
-    [Fact]
-    public void ChoosingASegmentShowsWhereTheMeepleGoes()
-    {
-        FieldViewModel field = FieldAfterPlacement(SampleTiles.CurvedRoad);
+        var screen = CreateScreen(out _, SampleTiles.CurvedRoad);
+        screen.Field.Select(screen.Field.Cells[0]);
+        screen.Field.PlaceTile.Execute(null);
+        FieldViewModel field = screen.Field;
         FeatureSegmentRef road = field.AvailableSegments.Single(segment => segment.FeatureId == "road");
+
+        field.Select(new FeatureSegmentRef(new BoardPosition(0, 0), "city"));
+        Assert.Null(field.SelectedSegment);
+        Assert.Equal("Выбери участок на плите", field.PlacementText);
 
         field.Select(road);
 
         Assert.Equal(road, field.SelectedSegment);
         Assert.True(field.HasSelectedSegment);
         Assert.Equal("Фигурка: дорога", field.PlacementText);
-    }
-
-    [Fact]
-    public void SelectingACellDropsTheChosenSegment()
-    {
-        FieldViewModel field = FieldAfterPlacement(SampleTiles.CurvedRoad);
-        field.Select(field.AvailableSegments[0]);
-
         field.Select(field.PlacedCell!.Value);
-
         Assert.Null(field.SelectedSegment);
         Assert.False(field.HasSelectedSegment);
-    }
-
-    [Fact]
-    public void SegmentsThatCannotTakeAMeepleAreNotSelectable()
-    {
-        FieldViewModel field = FieldAfterPlacement(SampleTiles.CurvedRoad);
-
-        field.Select(new FeatureSegmentRef(new BoardPosition(0, 0), "city"));
-
-        Assert.Null(field.SelectedSegment);
-        Assert.Equal("Выбери участок на плите", field.PlacementText);
-    }
-
-    private static FieldViewModel FieldAfterPlacement(params TileDefinition[] drawPile)
-    {
-        var screen = CreateScreen(out _, drawPile);
-        screen.Field.Select(screen.Field.Cells[0]);
-        screen.Field.PlaceTile.Execute(null);
-        return screen.Field;
     }
 
     private static FieldViewModel CreateField() =>
@@ -296,18 +220,4 @@ public class FieldViewModelTests
 
     private static FieldViewModel CreateField(params TileDefinition[] drawPile) =>
         new(GameState.Start(GameSetup.CreateDemo(["Аня", "Боря"], drawPile)).CaptureSnapshot(), _ => { });
-
-    private static GameScreenViewModel CreateScreen(out GameSession session, params TileDefinition[] drawPile)
-    {
-        string[] names = ["Аня", "Боря"];
-        session = drawPile.Length == 0
-            ? DemoPosition.CreateSession(names)
-            : new GameSession(GameState.Start(GameSetup.CreateDemo(names, drawPile)));
-        GameRosterEntry[] roster =
-        [
-            .. names.Select((name, index) => new GameRosterEntry(index + 1, name, PlayerPalette.All[index]))
-        ];
-
-        return new GameScreenViewModel(roster, session, () => { }, searchInBackground: false);
-    }
 }

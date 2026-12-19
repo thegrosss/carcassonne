@@ -5,19 +5,6 @@ using Carcassonne.Core.Tiles;
 
 namespace Carcassonne.Core.Meeples;
 
-/// <summary>
-/// Правила установки фигурки (мипла). Фигурка ставится только на плитку, выложенную в этом ходу,
-/// но занятость проверяется по всему связному объекту: если фигурка (своя или чужая) стоит на
-/// любой части этой дороги, города, поля или монастыря, новую ставить нельзя. Запас фигурок
-/// игрока считается по всем его фигуркам на поле, а не только по выбранному объекту.
-/// </summary>
-/// <remarks>
-/// Граф должен быть построен по полю, которое уже содержит выложенную плитку: тогда дорога или
-/// город, замкнутые этим ходом, видны как единый объект.
-/// Завершённость объекта установку не запрещает: по правилам фигурку можно поставить на объект,
-/// который завершается этой же плиткой, и сразу получить за него очки (например, чтобы разделить
-/// большинство в городе).
-/// </remarks>
 public static class MeeplePlacementValidator
 {
     public static MeeplePlacementResult Validate(
@@ -66,15 +53,7 @@ public static class MeeplePlacementValidator
         ArgumentNullException.ThrowIfNull(placements);
         ArgumentNullException.ThrowIfNull(group);
 
-        var found = new List<MeeplePlacement>();
-
-        foreach (MeeplePlacement placement in placements)
-        {
-            if (group.Contains(placement.Segment))
-                found.Add(placement);
-        }
-
-        return found.AsReadOnly();
+        return placements.Where(placement => group.Contains(placement.Segment)).ToList().AsReadOnly();
     }
 
     // Занятые фигурки игрока считаются по всем объектам на поле.

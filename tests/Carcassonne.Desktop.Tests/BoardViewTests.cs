@@ -6,6 +6,7 @@ using System.Windows.Media.Imaging;
 using Carcassonne.Core.Board;
 using Carcassonne.Core.Features;
 using Carcassonne.Core.Tiles;
+using static Carcassonne.Desktop.Tests.TestScreen;
 using Xunit;
 
 namespace Carcassonne.Desktop.Tests;
@@ -50,8 +51,7 @@ public class BoardViewTests
         view.Arrange(new Rect(0, 0, 96, 96));
         view.UpdateLayout();
 
-        var image = new RenderTargetBitmap(96, 96, 96, 96, PixelFormats.Pbgra32);
-        image.Render(view);
+        var image = RenderBoard(view);
 
         foreach (TileSide side in BoardGeometry.Sides)
         {
@@ -64,11 +64,7 @@ public class BoardViewTests
     [Fact]
     public Task ShowingAnEmptyBoardClearsThePreviousTiles() => RunOnStaThread(() =>
     {
-        var view = new BoardView();
-        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition>
-        {
-            [new(0, 0)] = SampleTiles.StartingTile
-        });
+        var view = StartingBoard();
         view.ShowPlacements(TileRotation.Rotate(SampleTiles.RoadEnd, 270), [new(-1, 0)]);
         Canvas canvas = ArrangeBoard(view);
         view.PreviewPlacementAt(canvas.TranslatePoint(new Point(-48, 48), view));
@@ -120,11 +116,7 @@ public class BoardViewTests
     [InlineData(-2400, 0.5)]
     public Task ZoomKeepsThePointUnderTheCursorFixed(int wheelDelta, double expectedScale) => RunOnStaThread(() =>
     {
-        var view = new BoardView();
-        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition>
-        {
-            [new(0, 0)] = SampleTiles.StartingTile
-        });
+        var view = StartingBoard();
         Canvas canvas = ArrangeBoard(view);
         view.Pan(new Vector(-39, 68));
         Point cursor = new(323, 289);
@@ -190,8 +182,7 @@ public class BoardViewTests
     [InlineData(270, TileSide.East)]
     public Task PreviewsTheSuppliedRotationAfterZoomAndPan(int angle, TileSide expectedSide) => RunOnStaThread(() =>
     {
-        var view = new BoardView();
-        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition> { [new(0, 0)] = SampleTiles.StartingTile });
+        var view = StartingBoard();
         view.ShowPlacements(TileRotation.Rotate(SampleTiles.RoadEnd, angle), [new(-1, 0), new(0, 1)]);
         Canvas canvas = ArrangeBoard(view);
         view.ZoomAt(new Point(330, 200), 120);
@@ -225,8 +216,7 @@ public class BoardViewTests
     [Fact]
     public Task MouseMoveShowsThePreviewAndMouseLeaveHidesIt() => RunOnStaThread(() =>
     {
-        var view = new BoardView();
-        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition> { [new(0, 0)] = SampleTiles.StartingTile });
+        var view = StartingBoard();
         view.ShowPlacements(TileRotation.Rotate(SampleTiles.RoadEnd, 270), [new(-1, 0)]);
         Canvas canvas = ArrangeBoard(view);
         var highlight = Assert.Single(canvas.Children.OfType<Border>());
@@ -247,8 +237,7 @@ public class BoardViewTests
     [Fact]
     public Task ARotationWithNoCellsLeavesTheBoardWithoutHighlights() => RunOnStaThread(() =>
     {
-        var view = new BoardView();
-        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition> { [new(0, 0)] = SampleTiles.StartingTile });
+        var view = StartingBoard();
         view.ShowPlacements(TileRotation.Rotate(SampleTiles.RoadEnd, 270), [new(-1, 0)]);
         Canvas canvas = ArrangeBoard(view);
         Assert.Single(canvas.Children.OfType<Border>());
@@ -443,8 +432,7 @@ public class BoardViewTests
     [Fact]
     public Task PendingPlacementStaysInItsCellUntilItIsCleared() => RunOnStaThread(() =>
     {
-        var view = new BoardView();
-        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition> { [new(0, 0)] = SampleTiles.StartingTile });
+        var view = StartingBoard();
         Canvas canvas = ArrangeBoard(view);
 
         view.ShowPendingPlacement(new(1, 0), SampleTiles.RoadEnd);
@@ -494,8 +482,7 @@ public class BoardViewTests
     [Fact]
     public Task CenteringKeepsTheCellInTheMiddleWhenTheBoardJustGrew() => RunOnStaThread(() =>
     {
-        var view = new BoardView();
-        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition> { [new(0, 0)] = SampleTiles.StartingTile });
+        var view = StartingBoard();
         ArrangeBoard(view);
 
         // плитка подтверждена: поле стало шире, а разметка об этом ещё не знает
@@ -511,6 +498,13 @@ public class BoardViewTests
         Assert.Equal(view.ActualWidth / 2, center.X, 1);
         Assert.Equal(view.ActualHeight / 2, center.Y, 1);
     });
+
+    private static BoardView StartingBoard()
+    {
+        var view = new BoardView();
+        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition> { [new(0, 0)] = SampleTiles.StartingTile });
+        return view;
+    }
 
     private static BoardView CreateSampleBoard()
     {
@@ -591,25 +585,5 @@ public class BoardViewTests
         view.Arrange(new Rect(viewport));
         view.UpdateLayout();
         return Assert.IsType<Canvas>(view.Content);
-    }
-
-    private static Task RunOnStaThread(Action test)
-    {
-        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                test();
-                completion.SetResult();
-            }
-            catch (Exception exception)
-            {
-                completion.SetException(exception);
-            }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        return completion.Task;
     }
 }

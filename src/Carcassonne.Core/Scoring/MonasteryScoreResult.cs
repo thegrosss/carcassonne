@@ -3,10 +3,6 @@ using Carcassonne.Core.Meeples;
 
 namespace Carcassonne.Core.Scoring;
 
-/// <summary>
-/// Результат подсчёта очков за монастырь: сколько клеток вокруг занято, сколько очков приносит
-/// монастырь, кто их получает и какая фигурка возвращается в запас.
-/// </summary>
 public sealed class MonasteryScoreResult : FeatureScoreResult
 {
     internal MonasteryScoreResult(

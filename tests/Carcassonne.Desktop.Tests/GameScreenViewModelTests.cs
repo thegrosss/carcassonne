@@ -5,6 +5,7 @@ using Carcassonne.Core.Game;
 using Carcassonne.Core.Meeples;
 using Carcassonne.Core.Tiles;
 using Carcassonne.Desktop.ViewModels;
+using static Carcassonne.Desktop.Tests.TestScreen;
 using Xunit;
 
 namespace Carcassonne.Desktop.Tests;
@@ -12,41 +13,20 @@ namespace Carcassonne.Desktop.Tests;
 public class GameScreenViewModelTests
 {
     [Fact]
-    public void GameScreenBuildsTheTurnPanel()
-    {
-        GameRosterEntry[] players = [Entry(1, "Аня", "red"), Entry(2, "Боря", "blue")];
-
-        var screen = new GameScreenViewModel(players, DemoPosition.CreateSession(["Аня", "Боря"]), () => { });
-
-        Assert.Equal("Партия", screen.Title);
-        Assert.Equal(new[] { "Аня", "Боря" }, screen.Panel.Rows.Select(row => row.Name));
-        Assert.Equal("Аня", screen.Panel.ActivePlayer.Name);
-        Assert.Equal(1, screen.Panel.PhaseNumber);
-    }
-
-    [Fact]
     public void ShellOpensTheGameScreenWithTheGivenRoster()
     {
         var shell = new MainWindowViewModel(() => { });
-        GameRosterEntry[] roster = [Entry(1, "Аня", "red"), Entry(2, "Боря", "blue")];
-
-        shell.ShowGame(roster);
+        shell.ShowGame(Roster);
 
         var screen = Assert.IsType<GameScreenViewModel>(shell.CurrentScreen);
         Assert.Equal(new[] { "Аня", "Боря" }, screen.Panel.Rows.Select(row => row.Name));
+        Assert.Equal("Партия", screen.Title);
+        Assert.Equal("Аня", screen.Panel.ActivePlayer.Name);
+        Assert.Equal(1, screen.Panel.PhaseNumber);
         Assert.Equal(new[] { "red", "blue" }, screen.Panel.Rows.Select(row => row.Color.Key));
         Assert.All(screen.Panel.Rows, row => Assert.Equal(GameSetup.DemoMeepleSupply, row.MeeplesLeft));
-    }
-
-    [Fact]
-    public void GameScreenBackReturnsToTheMenu()
-    {
-        var shell = new MainWindowViewModel(() => { });
-        shell.ShowGame([Entry(1, "Аня", "red"), Entry(2, "Боря", "blue")]);
-        var screen = Assert.IsType<GameScreenViewModel>(shell.CurrentScreen);
 
         screen.Back.Execute(null);
-
         Assert.IsType<MainMenuViewModel>(shell.CurrentScreen);
     }
 
@@ -68,7 +48,7 @@ public class GameScreenViewModelTests
     [Fact]
     public void CommandsFollowThePhaseOfTheTurn()
     {
-        var screen = CreateScreen(out _);
+        var screen = CreateScreen(out GameSession session);
 
         Assert.False(screen.PlaceMeeple.CanExecute(null));
         Assert.False(screen.SkipMeeple.CanExecute(null));
@@ -80,7 +60,8 @@ public class GameScreenViewModelTests
         Assert.True(screen.SkipMeeple.CanExecute(null));
         Assert.False(screen.EndTurn.CanExecute(null));
 
-        screen.Field.Select(screen.Field.AvailableSegments[0]);
+        FeatureSegmentRef road = screen.Field.AvailableSegments.Single(segment => segment.FeatureId == "road");
+        screen.Field.Select(road);
 
         Assert.True(screen.PlaceMeeple.CanExecute(null));
 
@@ -89,17 +70,6 @@ public class GameScreenViewModelTests
         Assert.False(screen.PlaceMeeple.CanExecute(null));
         Assert.False(screen.SkipMeeple.CanExecute(null));
         Assert.True(screen.EndTurn.CanExecute(null));
-    }
-
-    [Fact]
-    public void PlacingAMeeplePutsItOnTheChosenSegment()
-    {
-        var screen = CreateScreen(out GameSession session);
-        PlaceAt(screen, screen.Field.Cells[0]);
-        FeatureSegmentRef road = screen.Field.AvailableSegments.Single(segment => segment.FeatureId == "road");
-
-        screen.Field.Select(road);
-        screen.PlaceMeeple.Execute(null);
 
         GameSnapshot after = session.Snapshot();
         MeeplePlacement meeple = Assert.Single(after.Meeples);
@@ -199,21 +169,6 @@ public class GameScreenViewModelTests
         Assert.False(screen.EndTurn.CanExecute(null));
     }
 
-    private static GameScreenViewModel CreateScreen(out GameSession session, params TileDefinition[] drawPile)
-    {
-        string[] names = ["Аня", "Боря"];
-        session = drawPile.Length == 0
-            ? DemoPosition.CreateSession(names)
-            : new GameSession(GameState.Start(GameSetup.CreateDemo(names, drawPile)));
-
-        GameRosterEntry[] roster =
-        [
-            .. names.Select((name, index) => new GameRosterEntry(index + 1, name, PlayerPalette.All[index]))
-        ];
-
-        return new GameScreenViewModel(roster, session, () => { }, searchInBackground: false);
-    }
-
     // Клетку получаем поворотом: движок разрешает плитку не в любом угле.
     private static void PlaceAt(GameScreenViewModel screen, BoardPosition cell)
     {
@@ -224,7 +179,4 @@ public class GameScreenViewModelTests
         screen.Field.Select(cell);
         screen.Field.PlaceTile.Execute(null);
     }
-
-    private static GameRosterEntry Entry(int number, string name, string colorKey) =>
-        new(number, name, PlayerPalette.ByKey(colorKey));
 }
