@@ -4,15 +4,8 @@
     <UserControl.Resources>
         <ResourceDictionary Source="Styles.xaml" />
     </UserControl.Resources>
-    <Grid>
-        <Grid.Background>
-            <ImageBrush ImageSource="pack://application:,,,/Carcassonne.Desktop;component/Assets/Background.png"
-                        Stretch="UniformToFill" />
-        </Grid.Background>
-        <Border Background="#F7EFDC"
-                BorderBrush="#8B5A2B"
-                BorderThickness="3"
-                CornerRadius="12"
+    <Grid Background="{StaticResource ScreenBackground}">
+        <Border Style="{StaticResource ParchmentPanelStyle}"
                 Margin="50,34"
                 MaxWidth="1000">
             <DockPanel Margin="30,24">

@@ -54,7 +54,7 @@ public class FieldViewModel : ReactiveObject
     public TileDefinition? Tile => _snapshot.CurrentTile;
 
     // В руке это повёрнутая плитка хода, после размещения — уже выложенная.
-    public TileDefinition? RotatedTile => _snapshot.CurrentTile is { } tile
+    public TileDefinition? RotatedTile => Tile is { } tile
         ? tile.Rotate(_rotation)
         : _snapshot.PlacedTile;
 

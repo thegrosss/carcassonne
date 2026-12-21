@@ -29,8 +29,15 @@ public sealed class GameSaveFile(string path)
     public async Task SaveAsync(GameState game, string[] colors, BoardSelection selection)
     {
         var setup = game.Setup;
-        var data = new SaveData(CurrentVersion, [.. setup.Players], [.. colors], SavedTile.From(setup.StartTile),
-            setup.StartPosition, [.. setup.DrawPile.Select(SavedTile.From)], [.. game.Moves], selection);
+        var data = new SaveData(
+            Version: CurrentVersion,
+            Players: [.. setup.Players],
+            Colors: [.. colors],
+            StartTile: SavedTile.From(setup.StartTile),
+            StartPosition: setup.StartPosition,
+            Deck: [.. setup.DrawPile.Select(SavedTile.From)],
+            Moves: [.. game.Moves],
+            Selection: selection);
         Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
         string temporary = _filePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try

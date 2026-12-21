@@ -10,8 +10,8 @@ public sealed class FeatureScoring(GameBoard board, IReadOnlyList<MeeplePlacemen
     // После хода проверяем дороги и города на новой плитке и монастыри вокруг неё.
     public IReadOnlyList<FeatureScoreResult> CompletedAt(BoardPosition cell)
     {
-        List<FeatureGroup> features = [];
-        features.AddRange(board.GetGroupsAt(cell).Where(group => group.Type is TileFeatureType.Road or TileFeatureType.City));
+        List<FeatureGroup> features = [.. board.GetGroupsAt(cell)
+            .Where(group => group.Type is TileFeatureType.Road or TileFeatureType.City)];
         BoardPosition[] nearby = [cell, .. BoardGeometry.GetSurroundingPositions(cell)];
         foreach (var position in nearby)
             features.AddRange(board.GetGroupsAt(position).Where(group => group.Type == TileFeatureType.Monastery));
@@ -19,8 +19,11 @@ public sealed class FeatureScoring(GameBoard board, IReadOnlyList<MeeplePlacemen
         return [.. features.Where(group => group.IsComplete).Select(group => Score(group))];
     }
 
-    public IReadOnlyList<FeatureScoreResult> FinalScores() =>
-        [.. meeples.Select(meeple => board.GetGroup(meeple.Segment)).Distinct().Select(group => Score(group, final: true))];
+    public IReadOnlyList<FeatureScoreResult> FinalScores()
+    {
+        var occupiedGroups = meeples.Select(meeple => board.GetGroup(meeple.Segment)).Distinct();
+        return [.. occupiedGroups.Select(group => Score(group, final: true))];
+    }
 
     public FeatureScoreResult Score(FeatureSegmentRef segment, bool final = false) => Score(board.GetGroup(segment), final);
 
@@ -31,11 +34,11 @@ public sealed class FeatureScoring(GameBoard board, IReadOnlyList<MeeplePlacemen
             return new(group, false, points, [], []);
 
         var occupants = group.GetMeeples(meeples);
-        PlayerScore[] scores = [.. occupants.GroupBy(meeple => meeple.PlayerId)
+        PlayerScore[] playerScores = [.. occupants.GroupBy(meeple => meeple.PlayerId)
             .Select(player => new PlayerScore(player.Key, points, player.Count()))];
 
-        int maximum = scores.Length == 0 ? 0 : scores.Max(score => score.Meeples);
-        PlayerScore[] winners = [.. scores.Where(score => score.Meeples == maximum)
+        int mostMeeples = playerScores.Length == 0 ? 0 : playerScores.Max(score => score.Meeples);
+        PlayerScore[] winners = [.. playerScores.Where(score => score.Meeples == mostMeeples)
             .OrderBy(score => score.PlayerId, StringComparer.Ordinal)];
         return new(group, group.IsComplete, points, winners, final ? [] : occupants);
     }

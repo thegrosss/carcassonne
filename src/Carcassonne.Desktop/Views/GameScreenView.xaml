@@ -5,11 +5,7 @@
     <UserControl.Resources>
         <ResourceDictionary Source="Styles.xaml" />
     </UserControl.Resources>
-    <Grid>
-        <Grid.Background>
-            <ImageBrush ImageSource="pack://application:,,,/Carcassonne.Desktop;component/Assets/Background.png"
-                        Stretch="UniformToFill" />
-        </Grid.Background>
+    <Grid Background="{StaticResource ScreenBackground}">
 
         <Grid x:Name="TurnArea">
             <Grid.Style>

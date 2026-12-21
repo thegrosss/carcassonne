@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Carcassonne.Core.Board;
 using Carcassonne.Core.Features;
 using Carcassonne.Desktop.ViewModels;
@@ -52,25 +53,25 @@ public partial class GameScreenView : UserControl
         if (_field.Selected is { } placement && tile is not null)
             Board.ShowPendingPlacement(placement.Position, tile);
 
-        ShowFigures();
+        ShowFigures(_field, _screen.PlayerColors);
         if (newField && _field.PlacedCell is BoardPosition placed)
             Board.CenterOn(placed);
     }
 
-    private void ShowFigures()
+    private void ShowFigures(FieldViewModel field, IReadOnlyDictionary<string, Brush> playerColors)
     {
-        var current = _field!;
-        var segments = current.AvailableSegments.Concat(current.Meeples.Select(meeple => meeple.Segment)).ToHashSet();
+        HashSet<FeatureSegmentRef> visibleSegments = [.. field.AvailableSegments,
+            .. field.Meeples.Select(meeple => meeple.Segment)];
         Dictionary<FeatureSegmentRef, Point> anchors = [];
-        foreach (var (position, tile) in current.Tiles)
+        foreach (var (position, tile) in field.Tiles)
         {
             foreach (var (segment, point) in FeatureAnchors.For(position, tile))
             {
-                if (segments.Contains(segment))
+                if (visibleSegments.Contains(segment))
                     anchors.Add(segment, point);
             }
         }
 
-        Board.ShowFeatures(anchors, current.Meeples, _screen!.PlayerColors, current.SelectedSegment);
+        Board.ShowFeatures(anchors, field.Meeples, playerColors, field.SelectedSegment);
     }
 }

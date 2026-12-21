@@ -22,9 +22,17 @@ public sealed class GameSnapshot(GameState state)
     public IReadOnlyList<MeeplePlacement> Meeples { get; } = [.. state.Meeples];
     public IReadOnlyDictionary<string, int> Scores { get; } = new Dictionary<string, int>(state.Scores);
 
-    public IReadOnlyList<string> Winners => Phase == TurnPhase.Finished
-        ? [.. Players.Where(player => Scores[player.Id] == Scores.Values.Max()).Select(player => player.Id)]
-        : [];
+    public IReadOnlyList<string> Winners
+    {
+        get
+        {
+            if (Phase != TurnPhase.Finished)
+                return [];
+
+            int bestScore = Scores.Values.Max();
+            return [.. Players.Where(player => Scores[player.Id] == bestScore).Select(player => player.Id)];
+        }
+    }
 
     public TileDefinition? PlacedTile => PlacedTilePosition is { } pos ? Board[pos] : null;
     public int PlacedTileCount => Board.Count;

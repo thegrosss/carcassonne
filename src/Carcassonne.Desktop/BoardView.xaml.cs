@@ -112,7 +112,7 @@ public partial class BoardView : UserControl
         });
         figure.Children.Add(new Polygon
         {
-            Points = new PointCollection { new(7, 9), new(15, 9), new(20, 20), new(2, 20) },
+            Points = [new(7, 9), new(15, 9), new(20, 20), new(2, 20)],
             Fill = color
         });
         return figure;
@@ -202,12 +202,10 @@ public partial class BoardView : UserControl
 
     public void CenterOn(BoardPosition position)
     {
-        if (!(ActualWidth > 0) || !(ActualHeight > 0) || !(BoardCanvas.Width > 0) || !(BoardCanvas.Height > 0))
+        if (!(ActualWidth > 0 && ActualHeight > 0 && BoardCanvas.Width > 0 && BoardCanvas.Height > 0))
             return;
 
-        var center = new Point(
-            (position.X - (double)_topLeftCell.X + 0.5) * TileSize,
-            (position.Y - (double)_topLeftCell.Y + 0.5) * TileSize);
+        Point center = CellOrigin(position) + new Vector(TileSize / 2, TileSize / 2);
 
         // Холст выровнен по центру, а разметка после смены размера поля ещё старая,
         // поэтому его место на экране считаем сами.
@@ -223,10 +221,15 @@ public partial class BoardView : UserControl
 
     private void AddToCell(FrameworkElement element, BoardPosition position)
     {
-        Canvas.SetLeft(element, (position.X - (double)_topLeftCell.X) * TileSize);
-        Canvas.SetTop(element, (position.Y - (double)_topLeftCell.Y) * TileSize);
+        Point origin = CellOrigin(position);
+        Canvas.SetLeft(element, origin.X);
+        Canvas.SetTop(element, origin.Y);
         BoardCanvas.Children.Add(element);
     }
+
+    private Point CellOrigin(BoardPosition position) => new(
+        (position.X - (double)_topLeftCell.X) * TileSize,
+        (position.Y - (double)_topLeftCell.Y) * TileSize);
 
     public void ZoomAt(Point point, int wheelDelta)
     {

@@ -5,10 +5,14 @@ namespace Carcassonne.Application.Game;
 internal sealed record SavedTile(string Id, TileTerrain North, TileTerrain East, TileTerrain South,
     TileTerrain West, SavedFeature[] Features)
 {
-    public static SavedTile From(TileDefinition tile) =>
-        new(tile.Id, tile.GetSide(TileSide.North), tile.GetSide(TileSide.East), tile.GetSide(TileSide.South),
-            tile.GetSide(TileSide.West), tile.Features.Select(feature => new SavedFeature(feature.Id,
-                feature.Type, feature.HasPennant, feature.Exits.ToArray(), feature.AdjacentCityIds.ToArray())).ToArray());
+    public static SavedTile From(TileDefinition tile)
+    {
+        SavedFeature[] features = [.. tile.Features.Select(feature => new SavedFeature(
+            feature.Id, feature.Type, feature.HasPennant, [.. feature.Exits], [.. feature.AdjacentCityIds]))];
+        return new SavedTile(tile.Id,
+            tile.GetSide(TileSide.North), tile.GetSide(TileSide.East),
+            tile.GetSide(TileSide.South), tile.GetSide(TileSide.West), features);
+    }
 
     public TileDefinition ToTile() =>
         new(Id, North, East, South, West, [.. Features.Select(feature => feature.ToFeature())]);

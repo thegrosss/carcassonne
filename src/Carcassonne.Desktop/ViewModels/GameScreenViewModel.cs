@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows.Input;
 using System.Windows.Media;
 using Carcassonne.Application.Game;
+using Carcassonne.Core.Board;
 using Carcassonne.Core.Game;
 using ReactiveUI;
 using ReactiveUI.Primitives.Signals;
@@ -104,9 +105,13 @@ public class GameScreenViewModel : ScreenViewModel
         PlacementSearch = CompletePlacementSearchAsync(snapshot);
     }
 
-    private FieldViewModel PrepareField(GameSnapshot snapshot, BoardSelection? selection = null) =>
-        new(snapshot, placement => Apply(_session.PlaceTile(placement)), selection,
-            _searchInBackground && snapshot.CurrentTile is not null ? null : snapshot.FindLegalPlacements());
+    private FieldViewModel PrepareField(GameSnapshot snapshot, BoardSelection? selection = null)
+    {
+        if (_searchInBackground && snapshot.CurrentTile is not null)
+            return new FieldViewModel(snapshot, PlaceSelectedTile, selection, placements: null);
+
+        return new FieldViewModel(snapshot, PlaceSelectedTile, selection);
+    }
 
     private async Task CompletePlacementSearchAsync(GameSnapshot snapshot, BoardSelection? selection = null)
     {
@@ -116,7 +121,7 @@ public class GameScreenViewModel : ScreenViewModel
 
         var placements = await _session.FindLegalPlacementsAsync();
         if (ReferenceEquals(Field, pendingField))
-            ShowTurn(snapshot, new FieldViewModel(snapshot, placement => Apply(_session.PlaceTile(placement)), selection, placements));
+            ShowTurn(snapshot, new FieldViewModel(snapshot, PlaceSelectedTile, selection, placements));
     }
 
     private void ShowTurn(GameSnapshot snapshot, FieldViewModel field)
@@ -139,6 +144,8 @@ public class GameScreenViewModel : ScreenViewModel
         this.RaisePropertyChanged(nameof(CanPlaceMeeple));
         Refreshed?.Invoke();
     }
+
+    private void PlaceSelectedTile(TilePlacement placement) => Apply(_session.PlaceTile(placement));
 
     private void PlaceSelectedMeeple()
     {

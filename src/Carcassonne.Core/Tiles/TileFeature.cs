@@ -29,7 +29,12 @@ public sealed class TileFeature
     public static TileFeature Field(string id, string[] adjacentCityIds, params FeatureExit[] exits) =>
         new(id, TileFeatureType.Field, exits) { AdjacentCityIds = [.. adjacentCityIds] };
 
-    public TileFeature RotateClockwise() =>
-        new(Id, Type, HasPennant, [.. Exits.Select(exit => exit with { Side = (TileSide)(((int)exit.Side + 1) % 4) })])
-        { AdjacentCityIds = AdjacentCityIds };
+    public TileFeature RotateClockwise()
+    {
+        FeatureExit[] rotatedExits = [.. Exits.Select(exit => exit with
+        {
+            Side = (TileSide)(((int)exit.Side + 1) % 4)
+        })];
+        return new TileFeature(Id, Type, HasPennant, rotatedExits) { AdjacentCityIds = AdjacentCityIds };
+    }
 }

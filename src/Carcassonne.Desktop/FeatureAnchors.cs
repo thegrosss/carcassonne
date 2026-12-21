@@ -82,7 +82,7 @@ public static class FeatureAnchors
                 {
                     Point left = anchors[keys[first]];
                     Point right = anchors[keys[second]];
-                    var delta = new Vector(right.X - left.X, right.Y - left.Y);
+                    Vector delta = right - left;
                     double distance = delta.Length;
                     if (distance >= Gap)
                         continue;

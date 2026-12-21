@@ -15,21 +15,25 @@ public sealed class GameSession(GameState state)
 
     public GameActionResult DiscardTile() => Run(State.DiscardTile);
     public GameActionResult SkipMeeple() => Run(State.SkipMeeple);
-    public GameActionResult PassTurn() => Run(State.PassTurn, scored: true);
+    public GameActionResult PassTurn() => Run(State.PassTurn, includeScoring: true);
 
-    private GameActionResult Run(Action action, bool scored = false) => Run(() =>
+    private GameActionResult Run(Action action, bool includeScoring = false) => Run(() =>
     {
         action();
         return null;
-    }, scored);
+    }, includeScoring);
 
     // Интерфейс получает сообщение об ошибке, даже когда ядро отклоняет весь ход.
-    private GameActionResult Run(Func<string?> action, bool scored = false)
+    private GameActionResult Run(Func<string?> action, bool includeScoring = false)
     {
         try
         {
             string? error = action();
-            return new(State, error, error is null && (scored || State.CurrentPhase == TurnPhase.Finished) ? State.LastScoringResults : []);
+            if (error is not null)
+                return new(State, error, []);
+
+            var scoring = includeScoring || State.CurrentPhase == TurnPhase.Finished ? State.LastScoringResults : [];
+            return new(State, null, scoring);
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
         {
@@ -39,10 +43,10 @@ public sealed class GameSession(GameState state)
 
     public Task<IReadOnlyList<TilePlacement>> FindLegalPlacementsAsync(CancellationToken cancellationToken = default)
     {
-        if (State.CurrentTile is not { } tile)
+        var snapshot = Snapshot();
+        if (snapshot.CurrentTile is null)
             return Task.FromResult<IReadOnlyList<TilePlacement>>([]);
 
-        var board = new GameBoard(State.Board);
-        return Task.Run(() => board.FindLegalPlacements(tile), cancellationToken);
+        return Task.Run(snapshot.FindLegalPlacements, cancellationToken);
     }
 }

@@ -14,8 +14,9 @@ public sealed class TileDefinition
         Features = [.. features];
 
         // Сохранённая плитка должна однозначно задавать каждый участок и выход.
-        if (features.Select(feature => feature.Id).Distinct().Count() != features.Length ||
-            features.SelectMany(feature => feature.Exits).GroupBy(exit => exit).Any(group => group.Count() > 1))
+        var featureIds = features.Select(feature => feature.Id);
+        var exits = features.SelectMany(feature => feature.Exits);
+        if (featureIds.Distinct().Count() != features.Length || exits.GroupBy(exit => exit).Any(group => group.Count() > 1))
             throw new ArgumentException("Повторяющийся участок или выход плитки.");
         foreach (var feature in features)
         {
@@ -34,8 +35,12 @@ public sealed class TileDefinition
 
         foreach (var feature in Features)
         {
-            if (!rotated.Features.Any(other => other.Type == feature.Type && other.HasPennant == feature.HasPennant &&
-                other.Exits.Count == feature.Exits.Count && feature.Exits.All(other.Exits.Contains)))
+            bool sameShape = rotated.Features.Any(other =>
+                other.Type == feature.Type &&
+                other.HasPennant == feature.HasPennant &&
+                other.Exits.Count == feature.Exits.Count &&
+                feature.Exits.All(other.Exits.Contains));
+            if (!sameShape)
                 return true;
         }
         return false;

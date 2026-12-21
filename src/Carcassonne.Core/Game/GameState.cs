@@ -130,10 +130,13 @@ public sealed class GameState
 
     private void EnsurePhase(TurnPhase expected, string action)
     {
-        if (CurrentPhase != expected)
-            throw new InvalidOperationException(CurrentPhase == TurnPhase.Finished
-                ? "Партия завершена. В колоде не осталось плиток."
-                : $"Сейчас нельзя {action}: идёт этап «{PhaseName()}».");
+        if (CurrentPhase == expected)
+            return;
+
+        if (CurrentPhase == TurnPhase.Finished)
+            throw new InvalidOperationException("Партия завершена. В колоде не осталось плиток.");
+
+        throw new InvalidOperationException($"Сейчас нельзя {action}: идёт этап «{PhaseName()}».");
     }
 
     private string PhaseName() => CurrentPhase switch
