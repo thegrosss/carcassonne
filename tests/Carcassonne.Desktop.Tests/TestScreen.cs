@@ -1,12 +1,18 @@
+using System.Runtime.CompilerServices;
 using Carcassonne.Application.Game;
 using Carcassonne.Core.Game;
 using Carcassonne.Core.Tiles;
 using Carcassonne.Desktop.ViewModels;
+using ReactiveUI;
+using ReactiveUI.Primitives.Concurrency;
 
 namespace Carcassonne.Desktop.Tests;
 
 internal static class TestScreen
 {
+    [ModuleInitializer]
+    internal static void ConfigureScheduler() => RxSchedulers.MainThreadScheduler = ImmediateSequencer.Instance;
+
     internal static GameRosterEntry[] Roster =>
         [new(1, "Аня", PlayerPalette.ByKey("red")), new(2, "Боря", PlayerPalette.ByKey("blue"))];
 
