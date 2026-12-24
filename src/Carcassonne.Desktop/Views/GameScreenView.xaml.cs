@@ -2,133 +2,75 @@ using System.Windows;
 using System.Windows.Controls;
 using Carcassonne.Core.Board;
 using Carcassonne.Core.Features;
-using Carcassonne.Core.Meeples;
-using Carcassonne.Core.Tiles;
 using Carcassonne.Desktop.ViewModels;
 
 namespace Carcassonne.Desktop.Views;
 
 public partial class GameScreenView : UserControl
 {
-    private GameScreenViewModel? screen;
-    private FieldViewModel? field;
+    private GameScreenViewModel? _screen;
+    private FieldViewModel? _field;
 
     public GameScreenView()
     {
         InitializeComponent();
+        Board.CellSelected += cell => _field?.Select(cell);
+        Board.FeatureSelected += segment => _field?.Select(segment);
         DataContextChanged += (_, _) => Attach();
         Loaded += (_, _) =>
         {
-            if ((field?.PlacedCell ?? field?.Selected?.Position) is { } position)
+            if ((_field?.PlacedCell ?? _field?.Selected?.Position) is { } position)
                 Board.CenterOn(position);
         };
     }
 
     private void Attach()
     {
-        if (screen is not null)
-            screen.Refreshed -= ShowScreen;
+        if (_screen is not null)
+            _screen.Refreshed -= ShowField;
 
-        if (field is not null)
-            field.Redraw -= ShowField;
-
-        Board.CellSelected -= SelectCell;
-        Board.FeatureSelected -= SelectFeature;
-
-        screen = DataContext as GameScreenViewModel;
-        if (screen is null)
-        {
-            field = null;
-            return;
-        }
-
-        screen.Refreshed += ShowScreen;
-        Board.CellSelected += SelectCell;
-        Board.FeatureSelected += SelectFeature;
-        ShowScreen();
-    }
-
-    private void ShowScreen()
-    {
-        if (screen is null)
+        _field = null;
+        _screen = DataContext as GameScreenViewModel;
+        if (_screen is null)
             return;
 
-        if (!ReferenceEquals(field, screen.Field))
-        {
-            if (field is not null)
-                field.Redraw -= ShowField;
-
-            field = screen.Field;
-            field.Redraw += ShowField;
-        }
-
+        _screen.Refreshed += ShowField;
         ShowField();
-
-        if (field.PlacedCell is BoardPosition placed)
-            Board.CenterOn(placed);
     }
 
     private void ShowField()
     {
-        if (field is null)
+        if (_screen is null)
             return;
 
-        ShowTileOfTheTurn();
-        Board.ShowTiles(field.Tiles);
-        Board.ShowPlacements(field.RotatedTile, field.Cells);
-        ShowSelection();
+        bool newField = _field != _screen.Field;
+        _field = _screen.Field;
+        var tile = _field.RotatedTile;
+        TileHost.Content = tile is null ? null : new TileArtwork(tile);
+        Board.ShowTiles(_field.Tiles);
+        Board.ShowPlacements(tile, _field.Cells);
+        if (_field.Selected is { } placement && tile is not null)
+            Board.ShowPendingPlacement(placement.Position, tile);
+
         ShowFigures();
+        if (newField && _field.PlacedCell is BoardPosition placed)
+            Board.CenterOn(placed);
     }
 
-    // Маркеры участков: где можно поставить фигурку и где фигурки уже стоят.
     private void ShowFigures()
     {
-        if (field is null || screen is null)
-            return;
-
-        FieldViewModel current = field;
-        var anchors = new Dictionary<FeatureSegmentRef, Point>();
-        var perCell = new Dictionary<BoardPosition, IReadOnlyDictionary<FeatureSegmentRef, Point>>();
-
-        foreach (FeatureSegmentRef segment in current.AvailableSegments)
-            Add(segment);
-
-        foreach (MeeplePlacement meeple in current.Meeples)
-            Add(meeple.Segment);
-
-        Board.ShowFeatures(anchors, current.Meeples, screen.PlayerColors, current.SelectedSegment);
-
-        void Add(FeatureSegmentRef segment)
+        var current = _field!;
+        var segments = current.AvailableSegments.Concat(current.Meeples.Select(meeple => meeple.Segment)).ToHashSet();
+        Dictionary<FeatureSegmentRef, Point> anchors = [];
+        foreach (var (position, tile) in current.Tiles)
         {
-            if (anchors.ContainsKey(segment))
-                return;
-
-            if (!perCell.TryGetValue(segment.Position, out IReadOnlyDictionary<FeatureSegmentRef, Point>? points))
+            foreach (var (segment, point) in FeatureAnchors.For(position, tile))
             {
-                if (!current.Tiles.TryGetValue(segment.Position, out TileDefinition? tile))
-                    return;
-
-                points = FeatureAnchors.For(segment.Position, tile);
-                perCell.Add(segment.Position, points);
+                if (segments.Contains(segment))
+                    anchors.Add(segment, point);
             }
-
-            if (points.TryGetValue(segment, out Point point))
-                anchors.Add(segment, point);
         }
+
+        Board.ShowFeatures(anchors, current.Meeples, _screen!.PlayerColors, current.SelectedSegment);
     }
-
-    private void ShowTileOfTheTurn() =>
-        TileHost.Content = field?.RotatedTile is { } tile ? new TileArtwork(tile) : null;
-
-    private void ShowSelection()
-    {
-        if (field?.Selected is TilePlacement placement && field.RotatedTile is { } tile)
-            Board.ShowPendingPlacement(placement.Position, tile);
-        else
-            Board.ClearPendingPlacement();
-    }
-
-    private void SelectCell(BoardPosition cell) => field?.Select(cell);
-
-    private void SelectFeature(FeatureSegmentRef segment) => field?.Select(segment);
 }

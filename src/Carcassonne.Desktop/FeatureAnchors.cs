@@ -18,7 +18,7 @@ public static class FeatureAnchors
 
     public static IReadOnlyDictionary<FeatureSegmentRef, Point> For(BoardPosition cell, TileDefinition tile)
     {
-        var anchors = new Dictionary<FeatureSegmentRef, Point>();
+        Dictionary<FeatureSegmentRef, Point> anchors = [];
         foreach (TileFeature feature in tile.Features)
             anchors[new FeatureSegmentRef(cell, feature.Id)] = Place(feature);
 

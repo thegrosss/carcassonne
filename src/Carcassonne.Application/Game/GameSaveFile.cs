@@ -4,7 +4,6 @@ using Carcassonne.Core.Board;
 using Carcassonne.Core.Features;
 using Carcassonne.Core.Game;
 using Carcassonne.Core.Players;
-using Carcassonne.Core.Tiles;
 
 namespace Carcassonne.Application.Game;
 
@@ -14,8 +13,8 @@ public sealed record LoadedGame(GameSession Session, string[] Colors, BoardSelec
 public sealed class GameSaveFile(string path)
 {
     private const int CurrentVersion = 1;
-    private readonly string filePath = Path.GetFullPath(path);
-    public bool Exists => File.Exists(filePath);
+    private readonly string _filePath = Path.GetFullPath(path);
+    public bool Exists => File.Exists(_filePath);
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -30,19 +29,14 @@ public sealed class GameSaveFile(string path)
     public async Task SaveAsync(GameState game, string[] colors, BoardSelection selection)
     {
         var setup = game.Setup;
-        var data = new SaveData(CurrentVersion, setup.Players.ToArray(), colors.ToArray(), SavedTile.From(setup.StartTile),
-            setup.StartPosition, setup.DrawPile.Select(SavedTile.From).ToArray(), game.Moves.ToArray(), selection);
-        Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
-        string temporary = filePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var data = new SaveData(CurrentVersion, [.. setup.Players], [.. colors], SavedTile.From(setup.StartTile),
+            setup.StartPosition, [.. setup.DrawPile.Select(SavedTile.From)], [.. game.Moves], selection);
+        Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
+        string temporary = _filePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write,
-                FileShare.None, bufferSize: 4096, useAsync: true))
-            {
-                await JsonSerializer.SerializeAsync(stream, data, Options).ConfigureAwait(false);
-            }
-
-            File.Move(temporary, filePath, overwrite: true);
+            await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(data, Options));
+            File.Move(temporary, _filePath, overwrite: true);
         }
         finally
         {
@@ -54,15 +48,14 @@ public sealed class GameSaveFile(string path)
     {
         try
         {
-            await using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read,
-                FileShare.Read | FileShare.Delete, bufferSize: 4096, useAsync: true);
-            var data = await JsonSerializer.DeserializeAsync<SaveData>(stream, Options).ConfigureAwait(false);
+            string json = await File.ReadAllTextAsync(_filePath);
+            var data = JsonSerializer.Deserialize<SaveData>(json, Options);
             if (data is null || data.Version != CurrentVersion)
                 throw new InvalidDataException("Неизвестный формат сохранения.");
 
             return await Task.Run(() => Restore(data)).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException or NullReferenceException or KeyNotFoundException)
         {
             throw new InvalidDataException("Файл сохранения повреждён.", ex);
         }
@@ -74,12 +67,11 @@ public sealed class GameSaveFile(string path)
             data.Colors.Distinct().Count() != data.Colors.Length)
             throw new InvalidDataException("В сохранении неверно указаны цвета игроков.");
 
-        var setup = new GameSetup(data.Players, data.Deck.Select(SavedTile.ToTile),
-            SavedTile.ToTile(data.StartTile), data.StartPosition);
+        var setup = new GameSetup(data.Players, data.Deck.Select(tile => tile.ToTile()),
+            data.StartTile.ToTile(), data.StartPosition);
         var session = new GameSession(setup);
         foreach (var move in data.Moves)
         {
-            ArgumentNullException.ThrowIfNull(move);
             GameActionResult result = move.Kind switch
             {
                 MoveKind.PlaceTile when move.Tile is { } tile => session.PlaceTile(tile),

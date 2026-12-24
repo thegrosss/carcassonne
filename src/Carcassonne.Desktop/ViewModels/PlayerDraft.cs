@@ -3,14 +3,12 @@ using ReactiveUI;
 
 namespace Carcassonne.Desktop.ViewModels;
 
-/// <summary>Строка настройки: имя и цвет одного игрока.</summary>
 public sealed class PlayerDraft : ReactiveObject
 {
     private readonly PlayerSetupViewModel _owner;
     private int _number;
     private string _name;
     private PlayerColorOption _color;
-    private bool _hasError;
     private string _errorHint = string.Empty;
     private bool _canRemove;
 
@@ -28,14 +26,12 @@ public sealed class PlayerDraft : ReactiveObject
         Remove = ReactiveCommand.Create(() => _owner.RemovePlayer(this));
     }
 
-    /// <summary>Номер по порядку хода.</summary>
     public int Number
     {
         get => _number;
-        private set => this.RaiseAndSetIfChanged(ref _number, value);
+        internal set => this.RaiseAndSetIfChanged(ref _number, value);
     }
 
-    /// <summary>Имя игрока.</summary>
     public string Name
     {
         get => _name;
@@ -46,49 +42,55 @@ public sealed class PlayerDraft : ReactiveObject
         }
     }
 
-    /// <summary>Выбранный цвет.</summary>
     public PlayerColorOption Color
     {
         get => _color;
-        private set => this.RaiseAndSetIfChanged(ref _color, value);
+        internal set => this.RaiseAndSetIfChanged(ref _color, value);
     }
 
-    /// <summary>Кружки доступных цветов.</summary>
     public IReadOnlyList<ColorChoice> ColorChoices { get; }
+    public bool HasError => ErrorHint.Length > 0;
+    public string ErrorHint => _errorHint;
 
-    /// <summary>Имя заполнено неверно.</summary>
-    public bool HasError
-    {
-        get => _hasError;
-        private set => this.RaiseAndSetIfChanged(ref _hasError, value);
-    }
-
-    /// <summary>Что не так с именем.</summary>
-    public string ErrorHint
-    {
-        get => _errorHint;
-        private set => this.RaiseAndSetIfChanged(ref _errorHint, value);
-    }
-
-    /// <summary>Игрока можно убрать из партии.</summary>
     public bool CanRemove
     {
         get => _canRemove;
-        private set => this.RaiseAndSetIfChanged(ref _canRemove, value);
+        internal set => this.RaiseAndSetIfChanged(ref _canRemove, value);
     }
 
-    /// <summary>Убрать игрока из партии.</summary>
     public ICommand Remove { get; }
 
-    internal void ApplyColor(PlayerColorOption color) => Color = color;
-
-    internal void SetNumber(int number) => Number = number;
-
-    internal void SetError(bool hasError, string hint)
+    internal void SetError(string hint)
     {
-        HasError = hasError;
-        ErrorHint = hint;
+        this.RaiseAndSetIfChanged(ref _errorHint, hint, nameof(ErrorHint));
+        this.RaisePropertyChanged(nameof(HasError));
+    }
+}
+
+public sealed class ColorChoice : ReactiveObject
+{
+    private bool _isAvailable = true;
+    private bool _isSelected;
+
+    internal ColorChoice(PlayerColorOption option, Action select)
+    {
+        Option = option;
+        Select = ReactiveCommand.Create(select);
     }
 
-    internal void SetCanRemove(bool canRemove) => CanRemove = canRemove;
+    public PlayerColorOption Option { get; }
+
+    public ICommand Select { get; }
+
+    public bool IsAvailable
+    {
+        get => _isAvailable;
+        internal set => this.RaiseAndSetIfChanged(ref _isAvailable, value);
+    }
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        internal set => this.RaiseAndSetIfChanged(ref _isSelected, value);
+    }
 }

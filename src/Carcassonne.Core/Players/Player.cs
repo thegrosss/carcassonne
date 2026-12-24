@@ -1,24 +1,26 @@
+using Carcassonne.Core.Meeples;
+
 namespace Carcassonne.Core.Players;
 
-/// <summary>Участник партии и его запас фигурок.</summary>
 public sealed class Player
 {
-    // В базовой игре для установки доступно семь фигурок: маркер очков фигуркой не считается.
     public const int StandardMeepleSupply = 7;
-
-    public string Id { get; }
-
-    // Сколько фигурок выдано игроку в начале партии.
-    public int MeepleSupply { get; }
 
     public Player(string id, int meepleSupply = StandardMeepleSupply)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(id);
-        ArgumentOutOfRangeException.ThrowIfNegative(meepleSupply);
-
+        // Эти значения могут быть прочитаны из файла сохранения.
+        if (string.IsNullOrWhiteSpace(id) || meepleSupply < 0)
+            throw new ArgumentException("Неверные данные игрока.");
         Id = id;
         MeepleSupply = meepleSupply;
     }
 
-    public override string ToString() => $"Игрок '{Id}' ({MeepleSupply} фигурок)";
+    public string Id { get; }
+    public int MeepleSupply { get; }
+
+    public int UsedMeeples(IEnumerable<MeeplePlacement> meeples) =>
+        meeples.Count(meeple => meeple.PlayerId == Id);
+
+    public int AvailableMeeples(IEnumerable<MeeplePlacement> meeples) =>
+        Math.Max(0, MeepleSupply - UsedMeeples(meeples));
 }

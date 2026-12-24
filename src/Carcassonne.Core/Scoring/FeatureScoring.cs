@@ -1,38 +1,42 @@
+using Carcassonne.Core.Board;
+using Carcassonne.Core.Features;
 using Carcassonne.Core.Meeples;
+using Carcassonne.Core.Tiles;
 
 namespace Carcassonne.Core.Scoring;
 
-/// <summary>
-/// Общие правила начисления очков за объект: очки получают игроки с наибольшим числом фигурок
-/// на объекте, а при равенстве — все такие игроки, каждый в полном размере (очки не делятся).
-/// </summary>
-public static class FeatureScoring
+public sealed class FeatureScoring(GameBoard board, IReadOnlyList<MeeplePlacement> meeples)
 {
-    public static IReadOnlyList<PlayerScore> DetermineScorers(
-        IEnumerable<MeeplePlacement> placements,
-        int pointsPerPlayer)
+    // После хода проверяем дороги и города на новой плитке и монастыри вокруг неё.
+    public IReadOnlyList<FeatureScoreResult> CompletedAt(BoardPosition cell)
     {
-        ArgumentNullException.ThrowIfNull(placements);
-        ArgumentOutOfRangeException.ThrowIfNegative(pointsPerPlayer);
+        List<FeatureGroup> features = [];
+        features.AddRange(board.GetGroupsAt(cell).Where(group => group.Type is TileFeatureType.Road or TileFeatureType.City));
+        BoardPosition[] nearby = [cell, .. BoardGeometry.GetSurroundingPositions(cell)];
+        foreach (var position in nearby)
+            features.AddRange(board.GetGroupsAt(position).Where(group => group.Type == TileFeatureType.Monastery));
 
-        var counts = placements
-            .GroupBy(placement => placement.PlayerId, StringComparer.Ordinal)
-            .Select(group => new
-            {
-                PlayerId = group.Key,
-                Meeples = group.Select(placement => placement.Segment).Distinct().Count()
-            })
-            .ToArray();
+        return [.. features.Where(group => group.IsComplete).Select(group => Score(group))];
+    }
 
-        if (counts.Length == 0)
-            return [];
+    public IReadOnlyList<FeatureScoreResult> FinalScores() =>
+        [.. meeples.Select(meeple => board.GetGroup(meeple.Segment)).Distinct().Select(group => Score(group, final: true))];
 
-        int mostMeeples = counts.Max(count => count.Meeples);
+    public FeatureScoreResult Score(FeatureSegmentRef segment, bool final = false) => Score(board.GetGroup(segment), final);
 
-        return counts
-            .Where(count => count.Meeples == mostMeeples)
-            .OrderBy(count => count.PlayerId, StringComparer.Ordinal)
-            .Select(count => new PlayerScore(count.PlayerId, pointsPerPlayer, count.Meeples))
-            .ToArray();
+    public FeatureScoreResult Score(FeatureGroup group, bool final = false)
+    {
+        int points = group.GetPoints(board, final);
+        if (!final && (!group.IsComplete || group.Type == TileFeatureType.Field))
+            return new(group, false, points, [], []);
+
+        var occupants = group.GetMeeples(meeples);
+        PlayerScore[] scores = [.. occupants.GroupBy(meeple => meeple.PlayerId)
+            .Select(player => new PlayerScore(player.Key, points, player.Count()))];
+
+        int maximum = scores.Length == 0 ? 0 : scores.Max(score => score.Meeples);
+        PlayerScore[] winners = [.. scores.Where(score => score.Meeples == maximum)
+            .OrderBy(score => score.PlayerId, StringComparer.Ordinal)];
+        return new(group, group.IsComplete, points, winners, final ? [] : occupants);
     }
 }

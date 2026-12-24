@@ -5,20 +5,16 @@ using ReactiveUI;
 
 namespace Carcassonne.Desktop.ViewModels;
 
-/// <summary>Экран с правилами игры.</summary>
 public class RulesViewModel : ScreenViewModel
 {
-    /// <summary>Создаёт экран правил.</summary>
     public RulesViewModel(INavigator navigator)
         : base("Правила игры")
     {
         Back = ReactiveCommand.Create(navigator.ShowMainMenu);
     }
 
-    /// <summary>Возврат в главное меню.</summary>
     public ICommand Back { get; }
 
-    /// <summary>Разделы правил.</summary>
     public IReadOnlyList<RulesSection> Sections { get; } =
     [
         new(
@@ -90,3 +86,5 @@ public class RulesViewModel : ScreenViewModel
             "победителей несколько.")
     ];
 }
+
+public sealed record RulesSection(string Heading, string Text);

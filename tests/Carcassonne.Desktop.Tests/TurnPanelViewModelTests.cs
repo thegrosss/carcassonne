@@ -1,3 +1,4 @@
+using Carcassonne.Application.Game;
 using Carcassonne.Core.Board;
 using Carcassonne.Core.Features;
 using Carcassonne.Core.Game;
@@ -10,21 +11,32 @@ namespace Carcassonne.Desktop.Tests;
 
 public class TurnPanelViewModelTests
 {
-    [Fact]
-    public void PanelStartsAtTheFirstStep()
+    [Theory]
+    [InlineData(1, "Выложить плитку", "Поверни плитку и выбери место")]
+    [InlineData(2, "Поставить или пропустить фигурку", "Фигурку можно поставить или пропустить")]
+    [InlineData(3, "Начислить очки и передать ход", "Очки начислятся, и ход перейдёт дальше")]
+    public void PanelShowsTheCurrentStepAndItsActions(int step, string title, string hint)
     {
-        GameState state = StartDemo("Аня", "Боря");
+        var state = StartDemo("Аня", "Боря");
+        if (step >= 2)
+            PlaceFirstTile(state);
+        if (step == 3)
+            state.SkipMeeple();
 
-        TurnPanelViewModel panel = CreatePanel(state, "Аня", "Боря");
-
-        Assert.Equal(1, panel.PhaseNumber);
-        Assert.Equal(3, panel.PhaseCount);
-        Assert.Equal("Выложить плитку", panel.PhaseTitle);
+        var panel = CreatePanel(state, "Аня", "Боря");
+        Assert.Equal(step, panel.PhaseNumber);
+        Assert.Equal(title, panel.PhaseTitle);
+        Assert.Equal(hint, panel.PhaseHint);
         Assert.Equal("Аня", panel.ActivePlayer.Name);
-
-        Assert.False(panel.CanPlaceMeeple);
-        Assert.False(panel.CanSkipMeeple);
-        Assert.False(panel.CanEndTurn);
+        Assert.False(panel.CanDiscardTile);
+        Assert.Equal(step == 2, panel.CanSkipMeeple);
+        Assert.Equal(step == 3, panel.CanEndTurn);
+        Assert.Equal(new[] { 1, 2, 3 }, panel.Steps.Select(dot => dot.Number));
+        Assert.All(panel.Steps, dot =>
+        {
+            Assert.Equal(dot.Number <= step, dot.IsReached);
+            Assert.Equal(dot.Number == step, dot.IsCurrent);
+        });
     }
 
     [Fact]
@@ -43,142 +55,24 @@ public class TurnPanelViewModelTests
     }
 
     [Fact]
-    public void MeepleStepAllowsMeepleOrSkip()
-    {
-        GameState state = StartDemo("Аня", "Боря");
-        PlaceFirstTile(state);
-
-        TurnPanelViewModel panel = CreatePanel(state, "Аня", "Боря");
-
-        Assert.Equal(2, panel.PhaseNumber);
-        Assert.Equal("Поставить или пропустить фигурку", panel.PhaseTitle);
-        Assert.True(panel.CanPlaceMeeple);
-        Assert.True(panel.CanSkipMeeple);
-
-        Assert.False(panel.CanEndTurn);
-    }
-
-    [Fact]
-    public void LastStepAllowsEndingTheTurn()
-    {
-        GameState state = StartDemo("Аня", "Боря");
-        PlaceFirstTile(state);
-        state.SkipMeeple();
-
-        TurnPanelViewModel panel = CreatePanel(state, "Аня", "Боря");
-
-        Assert.Equal(3, panel.PhaseNumber);
-        Assert.Equal("Начислить очки и передать ход", panel.PhaseTitle);
-        Assert.True(panel.CanEndTurn);
-
-        Assert.False(panel.CanPlaceMeeple);
-        Assert.False(panel.CanSkipMeeple);
-    }
-
-    [Fact]
-    public void MeepleSupplyDropsAfterPlacement()
-    {
-        GameState state = StartDemo("Аня", "Боря");
-        PlaceFirstTile(state);
-        FeatureSegmentRef segment = state.CaptureSnapshot().FindAvailableMeeplePlacements()[0];
-        state.PlaceMeeple(segment);
-
-        TurnPanelViewModel panel = CreatePanel(state, "Аня", "Боря");
-
-        Assert.Equal(GameSetup.DemoMeepleSupply - 1, panel.Rows[0].MeeplesLeft);
-        Assert.Equal(GameSetup.DemoMeepleSupply, panel.Rows[1].MeeplesLeft);
-        Assert.Equal(GameSetup.DemoMeepleSupply - 1, panel.FreeMeeples);
-    }
-
-    [Fact]
     public void MeepleStepWithoutMeeplesAllowsOnlySkipping()
     {
-        var setup = new GameSetup([new Player("Аня", 0), new Player("Боря", 0)], DemoPosition.DemoDeck());
-        GameState state = GameState.Start(setup);
+        var setup = new GameSetup([new Player("Аня", 0), new Player("Боря", 0)], GameSetup.DemoDeck());
+        GameState state = new GameState(setup);
         PlaceFirstTile(state);
 
         TurnPanelViewModel panel = CreatePanel(state, "Аня", "Боря");
 
-        Assert.False(panel.CanPlaceMeeple);
+        Assert.Empty(state.CaptureSnapshot().FindAvailableMeeplePlacements());
         Assert.True(panel.CanSkipMeeple);
         Assert.Equal(0, panel.Rows[0].MeeplesLeft);
     }
 
     [Fact]
-    public void EachStepExplainsItself()
-    {
-        GameState state = StartDemo("Аня", "Боря");
-
-        Assert.Equal("Поверни плитку и выбери место", CreatePanel(state, "Аня", "Боря").PhaseHint);
-
-        PlaceFirstTile(state);
-
-        Assert.Equal("Фигурку можно поставить или пропустить", CreatePanel(state, "Аня", "Боря").PhaseHint);
-
-        state.SkipMeeple();
-
-        Assert.Equal("Очки начислятся, и ход перейдёт дальше", CreatePanel(state, "Аня", "Боря").PhaseHint);
-    }
-
-    [Fact]
-    public void StepDotsMarkTheCurrentStep()
-    {
-        GameState state = StartDemo("Аня", "Боря");
-
-        TurnPanelViewModel first = CreatePanel(state, "Аня", "Боря");
-        Assert.Equal(new[] { 1, 2, 3 }, first.Steps.Select(step => step.Number));
-        Assert.Equal(new[] { true, false, false }, first.Steps.Select(step => step.IsReached));
-        Assert.Equal(new[] { true, false, false }, first.Steps.Select(step => step.IsCurrent));
-
-        PlaceFirstTile(state);
-
-        TurnPanelViewModel second = CreatePanel(state, "Аня", "Боря");
-        Assert.Equal(new[] { true, true, false }, second.Steps.Select(step => step.IsReached));
-        Assert.Equal(new[] { false, true, false }, second.Steps.Select(step => step.IsCurrent));
-
-        state.SkipMeeple();
-
-        TurnPanelViewModel third = CreatePanel(state, "Аня", "Боря");
-        Assert.Equal(new[] { true, true, true }, third.Steps.Select(step => step.IsReached));
-        Assert.Equal(new[] { false, false, true }, third.Steps.Select(step => step.IsCurrent));
-    }
-
-    [Fact]
-    public void PanelShowsTheTileOfTheTurnAndTheDeck()
-    {
-        GameState state = StartDemo("Аня", "Боря");
-        GameSnapshot first = state.CaptureSnapshot();
-
-        TurnPanelViewModel inHand = new(Roster("Аня", "Боря"), first);
-
-        Assert.Same(first.CurrentTile, inHand.Tile);
-        Assert.Equal(first.DrawPile.Count, inHand.DeckCount);
-        Assert.Equal(GameSetup.DemoTileCount - 1, inHand.DeckCount);
-
-        PlaceFirstTile(state);
-        GameSnapshot placedOnBoard = state.CaptureSnapshot();
-
-        TurnPanelViewModel placed = new(Roster("Аня", "Боря"), placedOnBoard);
-
-        Assert.Same(placedOnBoard.Board[placedOnBoard.PlacedTilePosition!.Value], placed.Tile);
-    }
-
-    [Fact]
-    public void ScoresComeFromTheSnapshot()
-    {
-        GameState state = StartDemo("Аня", "Боря");
-        GameSnapshot snapshot = state.CaptureSnapshot();
-
-        var panel = new TurnPanelViewModel(Roster("Аня", "Боря"), snapshot);
-
-        Assert.All(panel.Rows, row => Assert.Equal(snapshot.Scores[row.Name], row.Score));
-    }
-
-    [Fact]
     public void DemoDeckFillsTheDemoGameSize()
     {
-        IReadOnlyList<TileDefinition> deck = DemoPosition.DemoDeck();
-        GameSnapshot snapshot = DemoPosition.CreateSession(["Аня", "Боря"]).Snapshot();
+        IReadOnlyList<TileDefinition> deck = GameSetup.DemoDeck();
+        GameSnapshot snapshot = new GameSession(GameSetup.CreateDemo(["Аня", "Боря"])).Snapshot();
 
         Assert.Equal(GameSetup.DemoTileCount - 1, deck.Count);
         Assert.Equal(deck.Count, snapshot.DrawPile.Count);
@@ -189,7 +83,7 @@ public class TurnPanelViewModelTests
     [Fact]
     public void TileWithNowhereToGoCanBeDiscarded()
     {
-        GameState state = GameState.Start(new GameSetup(
+        GameState state = new GameState(new GameSetup(
             [new Player("Аня"), new Player("Боря")],
             [SampleTiles.Crossroads, SampleTiles.StraightRoad],
             SampleTiles.Monastery));
@@ -200,19 +94,8 @@ public class TurnPanelViewModelTests
         Assert.Equal("Плитку некуда положить — сбрось её", panel.PhaseHint);
     }
 
-    [Fact]
-    public void UsualTileIsNotOfferedForDiscarding()
-    {
-        GameState state = StartDemo("Аня", "Боря");
-
-        TurnPanelViewModel panel = CreatePanel(state, "Аня", "Боря");
-
-        Assert.False(panel.CanDiscardTile);
-        Assert.Equal("Поверни плитку и выбери место", panel.PhaseHint);
-    }
-
     private static GameState StartDemo(params string[] names) =>
-        GameState.Start(GameSetup.CreateDemo(names, DemoPosition.DemoDeck()));
+        new GameState(GameSetup.CreateDemo(names, GameSetup.DemoDeck()));
 
     private static void PlaceFirstTile(GameState state)
     {

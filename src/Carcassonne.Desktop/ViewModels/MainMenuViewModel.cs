@@ -6,7 +6,6 @@ using ReactiveUI.Primitives.Signals;
 
 namespace Carcassonne.Desktop.ViewModels;
 
-/// <summary>Главное меню.</summary>
 public class MainMenuViewModel : ScreenViewModel
 {
     private string? _loadError;
@@ -17,18 +16,15 @@ public class MainMenuViewModel : ScreenViewModel
         StartNewGame = ReactiveCommand.Create(navigator.ShowPlayerSetup);
         ShowRules = ReactiveCommand.Create(navigator.ShowRules);
         Exit = ReactiveCommand.Create(exit);
-        ContinueGame = loadGame is null
-            ? ReactiveCommand.Create(() => { }, Signal.Return(false))
-            : ReactiveCommand.CreateFromTask(() => ContinueGameAsync(loadGame));
+        ContinueGame = ReactiveCommand.CreateFromTask(
+            () => loadGame is null ? Task.CompletedTask : ContinueGameAsync(loadGame),
+            Signal.Return(loadGame is not null));
     }
 
-    /// <summary>Начать новую партию.</summary>
     public ICommand StartNewGame { get; }
 
-    /// <summary>Открыть правила игры.</summary>
     public ICommand ShowRules { get; }
 
-    /// <summary>Закрыть приложение.</summary>
     public ICommand Exit { get; }
 
     public ICommand ContinueGame { get; }
